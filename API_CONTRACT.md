@@ -1,6 +1,6 @@
 # Kontrak API Kue Bu Fili Home Bakery (A26-CS129)
 
-**Status:** DRAFT v1.0 | Perubahan lewat Pull Request, disetujui minimal 1 orang per path (FS, AE, DS).
+**Status:** DRAFT v1.1 | Perubahan lewat Pull Request, disetujui minimal 1 orang per path (FS, AE, DS).
 Tanda **[?]** = usulan yang perlu disepakati.
 
 ## 1. Konvensi
@@ -45,7 +45,7 @@ BELUM_DIBAYAR --(pembeli, sebelum unggah bukti)--> DIBATALKAN
 BELUM_DIBAYAR / MENUNGGU_KONFIRMASI / LUNAS / DIPROSES --(admin)--> DIBATALKAN
 ```
 - Admin mengubah status berurutan, tidak boleh lompat. `LUNAS` hanya dari `MENUNGGU_KONFIRMASI` dan wajib ada bukti bayar. Sistem tidak pernah mengubah ke `LUNAS` otomatis.
-- **Admin boleh membatalkan kapan saja**, kecuali pesanan yang sudah `SELESAI` (sudah diambil pembeli) atau sudah `DIBATALKAN`. Status `DIBATALKAN` bersifat final dan tidak bisa dikembalikan. Pengembalian uang untuk pesanan yang sudah dibayar dilakukan manual di luar sistem (tidak ada fitur refund).
+- **Admin boleh membatalkan kapan saja**, kecuali pesanan yang sudah `SELESAI` (sudah diambil pembeli atau kurirnya) atau sudah `DIBATALKAN`. Status `DIBATALKAN` bersifat final dan tidak bisa dikembalikan. Pengembalian uang untuk pesanan yang sudah dibayar dilakukan manual di luar sistem (tidak ada fitur refund).
 - **Pembeli** hanya bisa membatalkan sebelum mengunggah bukti bayar.
 - **Tidak ada pembatalan otomatis.** Pesanan `BELUM_DIBAYAR` tetap menunggu sampai pembeli mengunggah bukti, pembeli membatalkan sendiri, atau admin membatalkan.
 
@@ -61,15 +61,14 @@ BELUM_DIBAYAR / MENUNGGU_KONFIRMASI / LUNAS / DIPROSES --(admin)--> DIBATALKAN
 {
   "is_open": true,
   "closed_message": "Maaf, toko sedang tutup sementara.",
-  "delivery_note": "Ongkir dan area pengantaran dikonfirmasi penjual lewat WhatsApp.",
+  "pickup_note": "Pesanan diambil di toko. Jika memakai kurir, pembeli memesan sendiri (GoSend dll) dan kurir mengambil di toko.",
   "payment_info": { "bank_name": "BCA", "account_number": "...", "account_name": "...", "qris_image_url": "https://..." },
-  "seller_whatsapp": "628xxxxxxxxxx",
-  "bot_whatsapp": "628xxxxxxxxxx"
+  "seller_whatsapp": "628xxxxxxxxxx"
 }
 ```
-`payment_info` boleh `null` sampai Ibu Rina mengonfirmasi. **Tidak ada ongkir di sistem**: `delivery_note` hanya teks bebas yang diisi penjual. **Data rekening BCA di contoh JSON hanya contoh, bukan data owner.** FE menampilkan placeholder "rekening/QRIS menyusul". Admin mengisinya lewat `PATCH`.
+`payment_info` boleh `null` sampai Ibu Rina mengonfirmasi. **Tidak ada ongkir dan pengiriman di sistem**: `pickup_note` hanya teks bebas yang diisi penjual dan ditampilkan di nota. **Data rekening BCA di contoh JSON hanya contoh, bukan data owner.** FE menampilkan placeholder "rekening/QRIS menyusul". Admin mengisinya lewat `PATCH`.
 
-`seller_whatsapp` = nomor pribadi/bisnis penjual (dipakai pilihan "ketik 2"). `bot_whatsapp` = nomor yang tersambung ke WhatsApp Cloud API (dipakai tombol Hubungi Penjual agar bot bisa membalas) [?]. Keduanya bisa berbeda.
+`seller_whatsapp` = nomor WA admin/penjual. Dipakai tombol Hubungi Penjual di web dan pilihan "ketik 2" di chatbot.
 
 ## 4. Auth Admin
 
@@ -123,13 +122,11 @@ Pricelist untuk Roti Boy, Roti Coklat, Donat, dan Cake Bolu menyusul dari tim DS
 {
   "customer_name": "Budi Santoso",
   "customer_wa": "081234567890",
-  "delivery_method": "DIANTAR",
-  "delivery_address": "Jl. Mawar No. 12, Surabaya",
   "notes": "opsional",
   "items": [ { "product_id": "prod-001", "variant_id": "var-01", "box_count": 3 } ]
 }
 ```
-- `delivery_method`: `AMBIL_DI_TEMPAT` atau `DIANTAR`. Alamat wajib jika `DIANTAR`. **Sistem tidak menghitung ongkir.** `total_amount` hanya harga produk. Untuk `DIANTAR`, nota menampilkan `delivery_note` (ongkir dan jarak dikonfirmasi penjual lewat WA).
+- **Tidak ada pilihan pengiriman di sistem.** Pembeli yang butuh kurir memesan sendiri lewat aplikasi eksternal (GoSend, Shopee, dll), dan kurir mengambil di toko. `total_amount` hanya harga produk. Info tambahan (misalnya jam ambil) ditulis pembeli di `notes`.
 - Validasi: nama 2-100 karakter, WA valid, minimal 1 item, `box_count` bilangan bulat minimal 1 (tanpa batas atas bisnis karena banyak pembeli B2B, batas teknis 100000 hanya untuk mencegah salah ketik), produk dan varian harus ada, aktif, dan varian milik produk tersebut. Toko tutup: `403 STORE_CLOSED`.
 - **Dua satuan berbeda:** `box_count` = jumlah kotak yang dipesan (diisi pembeli). `quantity` = total pcs, **dihitung server**: `box_count` x `pcs_per_box`. `price` dan `subtotal` mengikuti kotak: `subtotal = price x box_count`.
 - Satu pesanan boleh berisi banyak item (produk atau varian berbeda). Pasangan `product_id` + `variant_id` yang sama tidak boleh muncul dua kali (FE menggabungkan jumlahnya di keranjang), jika terjadi: `400 VALIDATION_ERROR`.
@@ -141,20 +138,18 @@ Pricelist untuk Roti Boy, Roti Coklat, Donat, dan Cake Bolu menyusul dari tim DS
   "status": "BELUM_DIBAYAR",
   "customer_name": "Budi Santoso",
   "customer_wa": "6281****7890",
-  "delivery_method": "DIANTAR",
   "items": [ { "product_name": "Bolen", "variant_name": "Keju - 10 pcs", "flavor": "Keju", "pcs_per_box": 10, "price": 30000, "box_count": 3, "quantity": 30, "subtotal": 90000 } ],
   "total_amount": 90000,
-  "delivery_note": "Ongkir dan area pengantaran dikonfirmasi penjual lewat WhatsApp.",
   "has_payment_proof": false,
   "created_at": "2026-11-16T08:00:00Z"
 }
 ```
 - `order_code` = `KBF-YYMMDD-XXXX` (4 karakter acak, tidak berurutan) agar pesanan orang lain tidak bisa ditebak.
-- **Respons publik** menyamarkan nomor WA dan **tidak** memuat alamat maupun URL bukti bayar. Data lengkap hanya untuk admin.
+- **Respons publik** menyamarkan nomor WA dan **tidak** memuat URL bukti bayar. Data lengkap hanya untuk admin.
 - Nama produk, nama varian, dan harga disalin ke pesanan saat dibuat, jadi perubahan harga tidak mengubah pesanan lama.
 - Kode salah/kosong: `404` "Pesanan tidak ditemukan".
 
-**`POST .../payment-proof`:** hanya saat `BELUM_DIBAYAR`. Simpan ke Supabase Storage, status menjadi `MENUNGGU_KONFIRMASI`. Balas `{ order_code, status, contact_seller_url }`, dengan `contact_seller_url` berupa link `wa.me` ke **`bot_whatsapp`** berisi template dan kode pesanan (untuk tombol Hubungi Penjual) [?]. Pesan itu masuk ke bot, dan penjual tahu lewat lonceng di admin.
+**`POST .../payment-proof`:** hanya saat `BELUM_DIBAYAR`. Simpan ke Supabase Storage, status menjadi `MENUNGGU_KONFIRMASI`. Balas `{ order_code, status, contact_seller_url }`, dengan `contact_seller_url` berupa link `wa.me` ke **`seller_whatsapp`** berisi template dan kode pesanan (untuk tombol Hubungi Penjual). Penjual juga tahu lewat lonceng di admin.
 
 **`PATCH .../cancel`:** hanya jika status `BELUM_DIBAYAR` (belum ada bukti). Selain itu `409 INVALID_STATE_TRANSITION`.
 
@@ -199,12 +194,11 @@ Balas `{ order_code, status, whatsapp_redirect_url }`. `whatsapp_redirect_url` (
 **Alur balasan:**
 1. **Sesi baru** (pesan pertama, atau pesan terakhir dari nomor itu lebih dari 24 jam lalu): kirim link katalog + "Ketik 2 untuk bicara dengan penjual".
 2. Pesan `2`: kirim link `wa.me` ke `seller_whatsapp`, tandai `handoff_to_human = true`. Bot berhenti membalas nomor itu, dan aktif lagi otomatis setelah 24 jam [?].
-3. Pesan template berisi kode `KBF-...`: cek pesanan. Jika `MENUNGGU_KONFIRMASI`, balas "Bukti diterima, sedang dicek penjual". Jika belum ada bukti, minta pembeli mengunggah bukti di web. Jika kode tidak ditemukan, balas sopan dan sarankan bicara dengan penjual.
-4. Gambar atau pesan non-teks (stiker, suara, dll): minta pembeli mengunggah bukti lewat halaman nota di web.
-5. Teks lain: kirim ke FastAPI untuk intent, lalu Next.js menyusun jawaban dengan Gemini.
+3. Gambar atau pesan non-teks (stiker, suara, dll): balas bahwa bot hanya melayani katalog dan pertanyaan umum, lalu tawarkan "Ketik 2 untuk bicara dengan penjual".
+4. Teks lain: kirim ke FastAPI untuk intent, lalu Next.js menyusun jawaban dengan Gemini.
 
 **Aturan jawaban:**
-- Chatbot hanya menjawab pertanyaan, **tidak membuat atau mengubah pesanan**.
+- **Chatbot hanya untuk katalog dan FAQ** (produk, harga, jam buka, cara pesan). Tahap transaksi (bukti bayar, status pesanan, pesanan baru) tidak ditangani bot, pembeli langsung ke penjual lewat tombol Hubungi Penjual.
 - Ke Gemini dikirim hanya data produk (nama, varian, harga), jam buka, dan status toko. **Jangan kirim nama, nomor WA, atau alamat pelanggan.** Karena produk hanya 5, seluruh daftar produk dimasukkan ke prompt.
 - Tidak boleh mengarang harga. Pertanyaan di luar topik ditolak sopan dan diarahkan ke penjual.
 - **Batas waktu** pemanggilan FastAPI dan Gemini: 5 detik [?]. Jika lewat, gagal, atau kuota habis, kirim pesan cadangan tetap (link katalog + opsi bicara dengan penjual).
@@ -252,16 +246,15 @@ Satu baris per produk dalam pesanan:
 
 ## 10. Variabel Lingkungan (jangan masuk repo)
 
-`DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `JWT_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `INTERNAL_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `SELLER_WHATSAPP_NUMBER`, `BOT_WHATSAPP_NUMBER`, `GEMINI_API_KEY`, `FASTAPI_URL`
+`DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_KEY`, `JWT_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD_HASH`, `INTERNAL_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `SELLER_WHATSAPP_NUMBER`, `GEMINI_API_KEY`, `FASTAPI_URL`
 
 ## 11. Perlu Disepakati
 
 | # | Poin | Siapa |
 |---|---|---|
 | 1 | Status baru `MENUNGGU_KONFIRMASI` dan pembatalan oleh admin (kapan saja kecuali `SELESAI`/`DIBATALKAN`). Project Plan dan skenario uji perlu disesuaikan, termasuk varian, tanpa ongkir, dan tanpa pembatalan otomatis yang sudah disepakati | Semua |
-| 2 | Tombol Hubungi Penjual menuju **nomor bot** (`bot_whatsapp`), dan "ketik 2" menuju nomor penjual | AE + FS |
-| 3 | Batas waktu chatbot (5 detik), batas balasan per nomor, dan handoff aktif lagi setelah 24 jam | AE |
-| 4 | Lima intent dan ambang confidence 0.5 | AE + DS |
-| 5 | Masa berlaku JWT (24 jam), `cancel_reason` perlu atau tidak | FS |
-| 6 | Nama kolom analytics baru: `flavor`, `pcs_per_box`, `box_count`, `quantity` (pcs). Sudah sepakat: quantity satuan pcs, flavor kolom terpisah, `box_count` dibedakan dari quantity | DS + FS |
-| 7 | Rekening/QRIS dan apakah pilihan `DIANTAR` tetap dipakai. Pricelist produk lain dari DS | Pemilik (via Varelera), DS |
+| 2 | Batas waktu chatbot (5 detik), batas balasan per nomor, dan handoff aktif lagi setelah 24 jam | AE |
+| 3 | Lima intent dan ambang confidence 0.5 | AE + DS |
+| 4 | Masa berlaku JWT (24 jam), `cancel_reason` perlu atau tidak | FS |
+| 5 | Nama kolom analytics baru: `flavor`, `pcs_per_box`, `box_count`, `quantity` (pcs). Sudah sepakat: quantity satuan pcs, flavor kolom terpisah, `box_count` dibedakan dari quantity | DS + FS |
+| 6 | Rekening/QRIS (pemilik via Varelera) dan pricelist produk lain (dari DS) | Varelera, DS |
