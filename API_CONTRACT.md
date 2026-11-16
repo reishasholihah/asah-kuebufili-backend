@@ -195,29 +195,58 @@ Balas `{ order_code, status, whatsapp_redirect_url }`. `whatsapp_redirect_url` (
 1. **Sesi baru** (pesan pertama, atau pesan terakhir dari nomor itu lebih dari 24 jam lalu): kirim link katalog + "Ketik 2 untuk bicara dengan penjual".
 2. Pesan `2`: kirim link `wa.me` ke `seller_whatsapp`, tandai `handoff_to_human = true`. Bot berhenti membalas nomor itu, dan aktif lagi otomatis setelah 24 jam [?].
 3. Gambar atau pesan non-teks (stiker, suara, dll): balas bahwa bot hanya melayani katalog dan pertanyaan umum, lalu tawarkan "Ketik 2 untuk bicara dengan penjual".
-4. Teks lain: kirim ke FastAPI untuk intent, lalu Next.js menyusun jawaban dengan Gemini.
+4. Teks lain: Next.js mengirim pesan beserta data produk dan status toko (tanpa data pribadi pelanggan) ke FastAPI. FastAPI mengklasifikasikan intent lalu menyusun balasan menggunakan Gemini API (atau balasan cadangan statis jika gagal/timeout).
 
 **Aturan jawaban:**
 - **Chatbot hanya untuk katalog dan FAQ** (produk, harga, jam buka, cara pesan). Tahap transaksi (bukti bayar, status pesanan, pesanan baru) tidak ditangani bot, pembeli langsung ke penjual lewat tombol Hubungi Penjual.
-- Ke Gemini dikirim hanya data produk (nama, varian, harga), jam buka, dan status toko. **Jangan kirim nama, nomor WA, atau alamat pelanggan.** Karena produk hanya 5, seluruh daftar produk dimasukkan ke prompt.
+- Ke FastAPI dan Gemini dikirim hanya teks pesan, data produk (nama, varian, harga), status toko, link katalog, dan `seller_whatsapp`. **Jangan kirim nama, nomor WA, atau alamat pelanggan.** Karena produk hanya 5, seluruh daftar produk dimasukkan ke prompt.
 - Tidak boleh mengarang harga. Pertanyaan di luar topik ditolak sopan dan diarahkan ke penjual.
-- **Batas waktu** pemanggilan FastAPI dan Gemini: 5 detik [?]. Jika lewat, gagal, atau kuota habis, kirim pesan cadangan tetap (link katalog + opsi bicara dengan penjual).
+- **Batas waktu** pemanggilan FastAPI (termasuk inferensi intent + Gemini): 5 detik. Jika lewat, gagal, atau kuota habis, FastAPI/Next.js mengembalikan pesan cadangan tetap (link katalog + opsi bicara dengan penjual).
 - Tabel sesi: `chat_sessions(wa_number, handoff_to_human, last_message_at)`. Tabel pesan terproses: `processed_messages(wamid, created_at)`.
 
 **FastAPI (AE):**
 
 | Method | Path | Fungsi |
 |---|---|---|
-| POST | `/predict-intent` | Klasifikasi intent (`X-API-Key`) |
+| POST | `/chat` | Klasifikasi intent + generasi balasan Gemini API (`X-API-Key`) |
 | GET | `/health` | `{ "status": "ok" }` untuk uji deploy |
-
 ```json
-// Request
-{ "text": "Kak, bolen cokelat keju harganya berapa?" }
-// Response
-{ "success": true, "data": { "intent": "tanya_produk", "confidence": 0.94, "model_used": "SVM" } }
+// Request POST /chat (dari Next.js ke FastAPI, tanpa data pelanggan)
+{
+  "text": "Kak, bolen cokelat keju harganya berapa?",
+  "store_info": {
+    "is_open": true,
+    "closed_message": "Maaf, toko sedang tutup sementara.",
+    "pickup_note": "Pesanan diambil di toko.",
+    "seller_whatsapp": "628xxxxxxxxxx",
+    "catalog_url": "https://<domain>.vercel.app"
+  },
+  "products": [
+    {
+      "name": "Bolen",
+      "description": "Bolen pisang panggang",
+      "is_available": true,
+      "variants": [
+        { "name": "Keju - 10 pcs", "flavor": "Keju", "pcs_per_box": 10, "price": 30000 }
+      ]
+    }
+  ]
+}
+
+// Response 200
+{
+  "success": true,
+  "message": "Balasan berhasil dibuat",
+  "data": {
+    "intent": "tanya_produk",
+    "confidence": 0.94,
+    "model_used": "SVM",
+    "reply": "Halo Kak! Untuk Bolen rasa Keju (10 pcs) harganya Rp30.000 per kotak. Kakak bisa langsung cek lengkapnya dan pesan di katalog kami: https://<domain>.vercel.app",
+    "is_fallback": false
+  }
+}
 ```
-Lima intent [?]: `tanya_produk`, `tanya_jam_buka`, `cara_pesan`, `minta_katalog`, `di_luar_topik`. Confidence di bawah 0.5 dianggap `di_luar_topik` [?]. Label di dataset DS harus **persis sama** dengan di atas.
+Lima intent: tanya_produk, tanya_jam_buka, cara_pesan, minta_katalog, di_luar_topik. Confidence di bawah 0.5 dianggap di_luar_topik. Label di dataset DS harus persis sama dengan di atas.
 
 ## 9. Data untuk Dashboard Streamlit (DS)
 
