@@ -3,6 +3,7 @@ import Joi from 'joi';
 import { supabase } from '../config/supabase.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { normalizeWhatsapp, maskWhatsapp, generateOrderCode } from '../utils/orderHelper.js';
+import { uploadSingleImage } from '../middleware/upload.js';
 
 const router = express.Router();
 
@@ -281,6 +282,133 @@ router.patch('/:order_code/cancel', async (req, res) => {
       status: updated.status
     });
   } catch (err) {
+    return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
+  }
+});
+
+const ORDER_CODE_REGEX = /^KBF-\d{6}-[A-Z0-9]{4}$/i;
+
+function validateOrderCodeParam(req, res, next) {
+  if (!ORDER_CODE_REGEX.test(req.params.order_code)) {
+    return sendError(res, 404, 'NOT_FOUND', 'Pesanan tidak ditemukan');
+  }
+  next();
+}
+
+// Upload bukti pembayaran
+router.post('/:order_code/payment-proof', validateOrderCodeParam, uploadSingleImage('payment_proof'), async (req, res) => {
+  try {
+    const { order_code } = req.params;
+
+    if (!req.file) {
+      return sendError(res, 400, 'VALIDATION_ERROR', 'File bukti pembayaran wajib diunggah');
+    }
+
+    // 1. Cari pesanan berdasarkan order_code
+    const { data: order, error: findError } = await supabase
+      .from('orders')
+      .select('id, order_code, status, total_amount')
+      .eq('order_code', order_code.toUpperCase())
+      .maybeSingle();
+
+    if (findError) {
+      console.error('[POST /orders/:order_code/payment-proof] findError:', findError.message);
+      return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
+    }
+    if (!order) {
+      return sendError(res, 404, 'NOT_FOUND', 'Pesanan tidak ditemukan');
+    }
+
+    // 2. Pastikan hanya pesanan BELUM_DIBAYAR yang bisa upload bukti bayar
+    if (order.status !== 'BELUM_DIBAYAR') {
+      return sendError(
+        res,
+        409,
+        'INVALID_STATE_TRANSITION',
+        `Pesanan dengan status ${order.status} tidak dapat mengunggah bukti pembayaran`
+      );
+    }
+
+    // 3. Upload ke Supabase Storage (bucket: payment-proofs)
+    const fileExt = req.file.detectedExt || 'jpg';
+    const contentType = req.file.detectedMimeType || req.file.mimetype;
+    const filePath = `${order.order_code}-${Date.now()}.${fileExt}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from('payment-proofs')
+      .upload(filePath, req.file.buffer, {
+        contentType,
+        upsert: false
+      });
+
+    if (uploadError) {
+      console.error('[POST /orders/:order_code/payment-proof] uploadError:', uploadError.message);
+      return sendError(res, 500, 'STORAGE_ERROR', 'Gagal mengunggah bukti pembayaran ke penyimpanan');
+    }
+
+    // 4. Update status & path bukti bayar hanya jika status masih BELUM_DIBAYAR (cegah race condition)
+    const { data: updatedOrder, error: updateError } = await supabase
+      .from('orders')
+      .update({
+        payment_proof_path: filePath,
+        payment_proof_uploaded_by: 'BUYER',
+        payment_proof_uploaded_at: new Date().toISOString(),
+        status: 'MENUNGGU_KONFIRMASI'
+      })
+      .eq('id', order.id)
+      .eq('status', 'BELUM_DIBAYAR')
+      .select('order_code, status, payment_proof_path')
+      .maybeSingle();
+
+    if (updateError || !updatedOrder) {
+      // Hapus file yang baru terupload agar tidak menjadi file yatim (orphan) di storage
+      const { error: cleanupError } = await supabase.storage
+        .from('payment-proofs')
+        .remove([filePath]);
+
+      if (cleanupError) {
+        console.error('[POST /orders/:order_code/payment-proof] cleanupError:', cleanupError.message);
+      }
+
+      if (updateError) {
+        console.error('[POST /orders/:order_code/payment-proof] updateError:', updateError.message);
+        return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
+      }
+
+      return sendError(
+        res,
+        409,
+        'INVALID_STATE_TRANSITION',
+        'Status pesanan telah berubah dan tidak dapat mengunggah bukti pembayaran'
+      );
+    }
+
+    // 5. Ambil nomor WA penjual untuk generate link wa.me
+    const { data: store, error: storeError } = await supabase
+      .from('store_settings')
+      .select('seller_whatsapp')
+      .eq('id', 1)
+      .maybeSingle();
+
+    if (storeError) {
+      console.error('[POST /orders/:order_code/payment-proof] storeError:', storeError.message);
+    }
+
+    const sellerWa = normalizeWhatsapp(store?.seller_whatsapp || '6281234567890');
+    const formattedTotal = Number(order.total_amount || 0).toLocaleString('id-ID');
+    const message = encodeURIComponent(
+      `Halo Kue Bu Fili, saya sudah melakukan pembayaran untuk pesanan ${updatedOrder.order_code} sebesar Rp${formattedTotal}. Mohon konfirmasinya ya.`
+    );
+    const whatsappUrl = `https://wa.me/${sellerWa}?text=${message}`;
+
+    return sendSuccess(res, 200, 'Bukti pembayaran berhasil diunggah', {
+      order_code: updatedOrder.order_code,
+      status: updatedOrder.status,
+      has_payment_proof: Boolean(updatedOrder.payment_proof_path),
+      whatsapp_url: whatsappUrl
+    });
+  } catch (err) {
+    console.error('[POST /orders/:order_code/payment-proof] unexpectedError:', err);
     return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
   }
 });
