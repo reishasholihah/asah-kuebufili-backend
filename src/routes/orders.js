@@ -7,7 +7,31 @@ import { uploadSingleImage } from '../middleware/upload.js';
 
 const router = express.Router();
 
-//Validasi Joi untuk POST /api/orders
+const ORDER_CODE_REGEX = /^KBF-\d{6}-[A-Z0-9]{4}$/i;
+const MAX_ORDER_INSERT_RETRIES = 3;
+
+function validateOrderCodeParam(req, res, next) {
+  if (!ORDER_CODE_REGEX.test(req.params.order_code)) {
+    return sendError(res, 404, 'NOT_FOUND', 'Pesanan tidak ditemukan');
+  }
+  next();
+}
+
+function formatOrderResponse(order, items) {
+  return {
+    order_code: order.order_code,
+    status: order.status,
+    customer_name: order.customer_name,
+    customer_wa: maskWhatsapp(order.customer_wa),
+    notes: order.notes,
+    items,
+    total_amount: order.total_amount,
+    has_payment_proof: Boolean(order.payment_proof_path),
+    created_at: order.created_at
+  };
+}
+
+// Validasi Joi untuk POST /api/orders
 const createOrderSchema = Joi.object({
   customer_name: Joi.string().trim().min(2).max(100).required(),
   customer_wa: Joi.string().trim().pattern(/^(\+628|628|08)[0-9]{7,12}$/).required(),
@@ -22,9 +46,9 @@ const createOrderSchema = Joi.object({
       })
     )
     .required()
-});
+}).required();
 
-//Buat pesanan baru
+// Buat pesanan baru
 router.post('/', async (req, res) => {
   try {
     const { error: validationError, value } = createOrderSchema.validate(req.body, { abortEarly: false });
@@ -36,7 +60,7 @@ router.post('/', async (req, res) => {
     const { customer_name, customer_wa, notes, items } = value;
     const normalizedWa = normalizeWhatsapp(customer_wa);
 
-    //Cek duplikat pasangan product_id + variant_id
+    // Cek duplikat pasangan product_id + variant_id
     const seenPairs = new Set();
     for (const item of items) {
       const pairKey = `${item.product_id}:${item.variant_id}`;
@@ -46,22 +70,22 @@ router.post('/', async (req, res) => {
       seenPairs.add(pairKey);
     }
 
-    //Cek status toko
+    // Cek status toko
     const { data: store, error: storeError } = await supabase
       .from('store_settings')
       .select('is_open, closed_message')
       .eq('id', 1)
-      .single();
+      .maybeSingle();
 
-    if (storeError) {
-      console.error('[POST /orders] storeError:', storeError.message);
+    if (storeError || !store) {
+      console.error('[POST /orders] storeError:', storeError?.message || 'store_settings id=1 tidak ditemukan');
       return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
     }
     if (!store.is_open) {
       return sendError(res, 403, 'STORE_CLOSED', store.closed_message || 'Maaf, toko sedang tutup sementara.');
     }
 
-    //Ambil data produk & varian dari database
+    // Ambil data produk & varian dari database
     const variantIds = items.map((i) => i.variant_id);
     const { data: dbVariants, error: varError } = await supabase
       .from('product_variants')
@@ -84,12 +108,13 @@ router.post('/', async (req, res) => {
       return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
     }
 
-    //Hitung total dan susun snapshot item
+    // Hitung total dan susun snapshot item
     let totalAmount = 0;
     const preparedItems = [];
+    const availableVariants = dbVariants || [];
 
     for (const item of items) {
-      const matchedVariant = dbVariants.find(
+      const matchedVariant = availableVariants.find(
         (v) => v.id === item.variant_id && v.product_id === item.product_id
       );
 
@@ -120,27 +145,39 @@ router.post('/', async (req, res) => {
       });
     }
 
-    //Simpan ke tabel orders
-    const orderCode = generateOrderCode();
-    const { data: newOrder, error: orderError } = await supabase
-      .from('orders')
-      .insert({
-        order_code: orderCode,
-        status: 'BELUM_DIBAYAR',
-        customer_name,
-        customer_wa: normalizedWa,
-        notes: notes || null,
-        total_amount: totalAmount
-      })
-      .select()
-      .single();
+    // Simpan ke tabel orders (retry jika terjadi bentrok order_code)
+    let newOrder = null;
+    let orderError = null;
+
+    for (let attempt = 0; attempt < MAX_ORDER_INSERT_RETRIES; attempt++) {
+      const orderCode = generateOrderCode();
+      const result = await supabase
+        .from('orders')
+        .insert({
+          order_code: orderCode,
+          status: 'BELUM_DIBAYAR',
+          customer_name,
+          customer_wa: normalizedWa,
+          notes: notes || null,
+          total_amount: totalAmount
+        })
+        .select()
+        .single();
+
+      newOrder = result.data;
+      orderError = result.error;
+
+      if (!orderError || orderError.code !== '23505') {
+        break;
+      }
+    }
 
     if (orderError) {
       console.error('[POST /orders] orderError:', orderError.message);
       return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
     }
 
-    //Simpan rincian ke tabel order_items
+    // Simpan rincian ke tabel order_items
     const itemsWithOrderId = preparedItems.map((item) => ({
       ...item,
       order_id: newOrder.id
@@ -160,33 +197,18 @@ router.post('/', async (req, res) => {
 
     const responseItems = preparedItems.map(({ product_id, variant_id, ...rest }) => rest);
 
-    return sendSuccess(res, 201, 'Pesanan berhasil dibuat', {
-      order_code: newOrder.order_code,
-      status: newOrder.status,
-      customer_name: newOrder.customer_name,
-      customer_wa: maskWhatsapp(newOrder.customer_wa),
-      notes: newOrder.notes,
-      items: responseItems,
-      total_amount: newOrder.total_amount,
-      has_payment_proof: false,
-      created_at: newOrder.created_at
-    });
+    return sendSuccess(res, 201, 'Pesanan berhasil dibuat', formatOrderResponse(newOrder, responseItems));
   } catch (err) {
+    console.error('[POST /orders] unexpectedError:', err);
     return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
   }
 });
 
-//Cek status dan nota pesanan
-router.get('/:order_code', async (req, res) => {
+// Cek status dan nota pesanan
+router.get('/:order_code', validateOrderCodeParam, async (req, res) => {
   try {
     const { order_code } = req.params;
 
-    // Fix 5: Sanitasi format kode pesanan sebelum ke database
-    if (!/^KBF-\d{6}-[A-Z0-9]{4}$/i.test(order_code)) {
-      return sendError(res, 404, 'NOT_FOUND', 'Pesanan tidak ditemukan');
-    }
-
-    // Fix 4: Pakai maybeSingle() agar error DB dan "tidak ditemukan" dibedakan
     const { data: order, error } = await supabase
       .from('orders')
       .select(`
@@ -220,39 +242,29 @@ router.get('/:order_code', async (req, res) => {
       return sendError(res, 404, 'NOT_FOUND', 'Pesanan tidak ditemukan');
     }
 
-    return sendSuccess(res, 200, 'Detail pesanan berhasil diambil', {
-      order_code: order.order_code,
-      status: order.status,
-      customer_name: order.customer_name,
-      customer_wa: maskWhatsapp(order.customer_wa),
-      notes: order.notes,
-      items: order.order_items,
-      total_amount: order.total_amount,
-      has_payment_proof: Boolean(order.payment_proof_path),
-      created_at: order.created_at
-    });
+    return sendSuccess(res, 200, 'Detail pesanan berhasil diambil', formatOrderResponse(order, order.order_items));
   } catch (err) {
+    console.error('[GET /orders/:order_code] unexpectedError:', err);
     return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
   }
 });
 
 // Bila pembeli membatalkan pesanan
-router.patch('/:order_code/cancel', async (req, res) => {
+router.patch('/:order_code/cancel', validateOrderCodeParam, async (req, res) => {
   try {
     const { order_code } = req.params;
-
-    // Fix 5: Sanitasi format kode pesanan sebelum ke database
-    if (!/^KBF-\d{6}-[A-Z0-9]{4}$/i.test(order_code)) {
-      return sendError(res, 404, 'NOT_FOUND', 'Pesanan tidak ditemukan');
-    }
 
     const { data: order, error: findError } = await supabase
       .from('orders')
       .select('id, order_code, status')
       .eq('order_code', order_code.toUpperCase())
-      .single();
+      .maybeSingle();
 
-    if (findError || !order) {
+    if (findError) {
+      console.error('[PATCH /orders/:order_code/cancel] findError:', findError.message);
+      return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
+    }
+    if (!order) {
       return sendError(res, 404, 'NOT_FOUND', 'Pesanan tidak ditemukan');
     }
 
@@ -269,12 +281,21 @@ router.patch('/:order_code/cancel', async (req, res) => {
       .from('orders')
       .update({ status: 'DIBATALKAN' })
       .eq('id', order.id)
+      .eq('status', 'BELUM_DIBAYAR')
       .select('order_code, status')
-      .single();
+      .maybeSingle();
 
     if (updateError) {
       console.error('[PATCH /orders/:order_code/cancel] updateError:', updateError.message);
       return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
+    }
+    if (!updated) {
+      return sendError(
+        res,
+        409,
+        'INVALID_STATE_TRANSITION',
+        'Status pesanan telah berubah dan tidak dapat dibatalkan oleh pembeli'
+      );
     }
 
     return sendSuccess(res, 200, 'Pesanan berhasil dibatalkan', {
@@ -282,18 +303,10 @@ router.patch('/:order_code/cancel', async (req, res) => {
       status: updated.status
     });
   } catch (err) {
+    console.error('[PATCH /orders/:order_code/cancel] unexpectedError:', err);
     return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
   }
 });
-
-const ORDER_CODE_REGEX = /^KBF-\d{6}-[A-Z0-9]{4}$/i;
-
-function validateOrderCodeParam(req, res, next) {
-  if (!ORDER_CODE_REGEX.test(req.params.order_code)) {
-    return sendError(res, 404, 'NOT_FOUND', 'Pesanan tidak ditemukan');
-  }
-  next();
-}
 
 // Upload bukti pembayaran
 router.post('/:order_code/payment-proof', validateOrderCodeParam, uploadSingleImage('payment_proof'), async (req, res) => {
