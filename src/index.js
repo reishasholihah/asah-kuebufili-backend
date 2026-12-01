@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import storeRoutes from './routes/store.js';
 import productRoutes from './routes/products.js';
+import orderRoutes from './routes/orders.js';
 
 dotenv.config();
 
@@ -18,6 +19,7 @@ app.get('/api', (req, res) => {
 
 app.use('/api/store', storeRoutes);
 app.use('/api/products', productRoutes);
+app.use('/api/orders', orderRoutes);
 
 app.listen(PORT, () => {
   console.log(`Server berjalan di http://localhost:${PORT}/api`);
