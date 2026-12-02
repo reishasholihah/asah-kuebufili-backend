@@ -2,39 +2,23 @@ import express from 'express';
 import Joi from 'joi';
 import { supabase } from '../config/supabase.js';
 import { sendSuccess, sendError } from '../utils/response.js';
-import { normalizeWhatsapp, maskWhatsapp, generateOrderCode } from '../utils/orderHelper.js';
+import {
+  WA_PATTERN,
+  normalizeWhatsapp,
+  generateOrderCode,
+  formatOrderResponse
+} from '../utils/orderHelper.js';
 import { uploadSingleImage } from '../middleware/upload.js';
+import { validateOrderCodeParam } from '../middleware/validateOrderCode.js';
 
 const router = express.Router();
 
-const ORDER_CODE_REGEX = /^KBF-\d{6}-[A-Z0-9]{4}$/i;
 const MAX_ORDER_INSERT_RETRIES = 3;
-
-function validateOrderCodeParam(req, res, next) {
-  if (!ORDER_CODE_REGEX.test(req.params.order_code)) {
-    return sendError(res, 404, 'NOT_FOUND', 'Pesanan tidak ditemukan');
-  }
-  next();
-}
-
-function formatOrderResponse(order, items) {
-  return {
-    order_code: order.order_code,
-    status: order.status,
-    customer_name: order.customer_name,
-    customer_wa: maskWhatsapp(order.customer_wa),
-    notes: order.notes,
-    items,
-    total_amount: order.total_amount,
-    has_payment_proof: Boolean(order.payment_proof_path),
-    created_at: order.created_at
-  };
-}
 
 // Validasi Joi untuk POST /api/orders
 const createOrderSchema = Joi.object({
   customer_name: Joi.string().trim().min(2).max(100).required(),
-  customer_wa: Joi.string().trim().pattern(/^(\+628|628|08)[0-9]{7,12}$/).required(),
+  customer_wa: Joi.string().trim().pattern(WA_PATTERN).required(),
   notes: Joi.string().trim().max(500).allow('', null).optional(),
   items: Joi.array()
     .min(1)

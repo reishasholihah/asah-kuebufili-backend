@@ -4,7 +4,7 @@ import { supabase } from '../config/supabase.js';
 import authMiddleware from '../middleware/auth.js';
 import { uploadSingleImage } from '../middleware/upload.js';
 import { sendSuccess, sendError } from '../utils/response.js';
-import { normalizeWhatsapp } from '../utils/orderHelper.js';
+import { WA_PATTERN, normalizeWhatsapp } from '../utils/orderHelper.js';
 import { formatStoreSettings } from '../utils/storeHelper.js';
 
 const router = express.Router();
@@ -29,7 +29,7 @@ const updateStoreSettingsSchema = Joi.object({
   account_name: Joi.string().trim().max(100).allow('', null),
   seller_whatsapp: Joi.string()
     .trim()
-    .pattern(/^(\+628|628|08)[0-9]{7,12}$/)
+    .pattern(WA_PATTERN)
     .allow('', null)
 })
   .min(1)

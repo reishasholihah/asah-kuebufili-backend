@@ -1,6 +1,7 @@
 import express from 'express';
 import { supabase } from '../config/supabase.js';
 import { sendSuccess, sendError } from '../utils/response.js';
+import { formatProduct } from '../utils/productHelper.js';
 
 const router = express.Router();
 
@@ -33,26 +34,15 @@ router.get('/', async (req, res) => {
     const { data, error } = await query;
 
     if (error) {
-      return sendError(res, 500, 'INTERNAL_SERVER_ERROR', error.message);
+      console.error('[GET /products] dbError:', error.message);
+      return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
     }
 
-    const formattedProducts = data.map((product) => ({
-      id: product.id,
-      name: product.name,
-      description: product.description,
-      image_url: product.image_url,
-      is_available: product.is_available,
-      variants: (product.product_variants || []).map((v) => ({
-        id: v.id,
-        name: `${v.flavor} - ${v.pcs_per_box} pcs`,
-        flavor: v.flavor,
-        pcs_per_box: v.pcs_per_box,
-        price: v.price
-      }))
-    }));
+    const formattedProducts = (data || []).map(formatProduct);
 
     return sendSuccess(res, 200, 'Daftar produk berhasil diambil', formattedProducts);
   } catch (err) {
+    console.error('[GET /products] unexpectedError:', err);
     return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
   }
 });
