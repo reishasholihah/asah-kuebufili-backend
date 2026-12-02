@@ -1,11 +1,11 @@
+import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
 import storeRoutes from './routes/store.js';
 import productRoutes from './routes/products.js';
 import orderRoutes from './routes/orders.js';
-
-dotenv.config();
+import authRoutes from './routes/auth.js';
+import { sendError } from './utils/response.js';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -20,6 +20,15 @@ app.get('/api', (req, res) => {
 app.use('/api/store', storeRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/auth', authRoutes);
+
+app.use((err, req, res, next) => {
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return sendError(res, 400, 'VALIDATION_ERROR', 'Format JSON tidak valid');
+  }
+  console.error('[Express] unexpectedError:', err);
+  return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
+});
 
 app.listen(PORT, () => {
   console.log(`Server berjalan di http://localhost:${PORT}/api`);
