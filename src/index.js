@@ -8,6 +8,7 @@ import authRoutes from './routes/auth.js';
 import adminStoreRoutes from './routes/adminStore.js';
 import adminOrdersRoutes from './routes/adminOrders.js';
 import adminProductsRoutes from './routes/adminProducts.js';
+import analyticsRoutes from './routes/analytics.js';
 import { sendError } from './utils/response.js';
 
 const app = express();
@@ -27,6 +28,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/admin/store', adminStoreRoutes);
 app.use('/api/admin/orders', adminOrdersRoutes);
 app.use('/api/admin/products', adminProductsRoutes);
+app.use('/api/analytics', analyticsRoutes);
 
 app.use((err, req, res, next) => {
   if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
