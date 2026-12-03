@@ -39,9 +39,7 @@ const updateOrderStatusSchema = Joi.object({
   cancel_reason: Joi.string().trim().max(200).allow('', null).optional()
 }).required();
 
-/**
- * Buat signed URL sementara untuk bukti pembayaran di bucket private 'payment-proofs'.
- */
+// Buat signed URL sementara untuk bukti pembayaran di bucket private 'payment-proofs'.
 async function createPaymentProofSignedUrl(filePath) {
   if (!filePath) return null;
   const { data, error } = await supabase.storage
@@ -55,9 +53,7 @@ async function createPaymentProofSignedUrl(filePath) {
   return data?.signedUrl || null;
 }
 
-/**
- * Buat link wa.me ke pembeli untuk notifikasi status LUNAS atau SELESAI.
- */
+// Buat link wa.me ke pembeli untuk notifikasi status LUNAS atau SELESAI.
 function buildBuyerWhatsappRedirectUrl(order, targetStatus) {
   if (targetStatus !== 'LUNAS' && targetStatus !== 'SELESAI') {
     return null;
