@@ -108,6 +108,7 @@ router.get('/orders', async (req, res) => {
         .select(`
           order_code,
           status,
+          payment_proof_path,
           created_at,
           order_items (
             product_name,
@@ -150,11 +151,14 @@ router.get('/orders', async (req, res) => {
     const rows = [];
     for (const order of orders) {
       const { order_date, order_hour } = toWibDateAndHour(order.created_at);
+      const isHistorical =
+        order.order_code?.startsWith('HIS-') ||
+        order.payment_proof_path === 'historical-import';
       for (const item of order.order_items || []) {
         rows.push({
           order_code: order.order_code,
           order_date,
-          order_hour,
+          order_hour: isHistorical ? null : order_hour,
           product_name: item.product_name,
           flavor: item.flavor ?? null,
           pcs_per_box: item.pcs_per_box ?? null,
