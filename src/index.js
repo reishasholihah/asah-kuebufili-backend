@@ -14,8 +14,16 @@ import { sendError } from './utils/response.js';
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use(cors());
+const corsOrigins = process.env.CORS_ORIGIN
+  ? process.env.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
+  : '*';
+
+app.use(cors({ origin: corsOrigins }));
 app.use(express.json());
+
+app.get('/', (req, res) => {
+  res.json({ success: true, message: 'API Kue Bu Fili berjalan!' });
+});
 
 app.get('/api', (req, res) => {
   res.json({ success: true, message: 'API Kue Bu Fili berjalan!' });
@@ -38,6 +46,10 @@ app.use((err, req, res, next) => {
   return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Terjadi kesalahan pada server');
 });
 
-app.listen(PORT, () => {
-  console.log(`Server berjalan di http://localhost:${PORT}/api`);
-});
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Server berjalan di http://localhost:${PORT}/api`);
+  });
+}
+
+export default app;
