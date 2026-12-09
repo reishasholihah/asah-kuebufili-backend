@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
-from utils.ui import PAGE_ICON, apply_brand, sidebar_brand
+from utils.ui import PAGE_ICON, apply_brand, render_chart, sidebar_brand
 from utils.data import DATA_DIR, rupiah
 
 st.set_page_config(page_title="Rekomendasi Bisnis | Kue Bu Fili", page_icon=PAGE_ICON, layout="wide")
@@ -29,7 +29,7 @@ c.metric("Total omzet pada tabel", rupiah(df["total_omzet"].sum()) if "total_omz
 
 if {"Variant","total_pcs"}.issubset(df.columns):
     chart = df.sort_values("total_pcs", ascending=True)
-    st.plotly_chart(px.bar(chart, x="total_pcs", y="Variant", color="Kategori" if "Kategori" in chart else None, orientation="h", title="Kuantitas per varian"), use_container_width=True)
+    render_chart(px.bar(chart, x="total_pcs", y="Variant", color="Kategori" if "Kategori" in chart else None, orientation="h", title="Kuantitas per varian"))
 
 for _, row in df.iterrows():
     with st.expander(f'{row.get("Nama Produk","Produk")} · {row.get("Variant","Varian")}'):

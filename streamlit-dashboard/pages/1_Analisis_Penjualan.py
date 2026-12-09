@@ -1,7 +1,7 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
-from utils.ui import PAGE_ICON, apply_brand, sidebar_brand
+from utils.ui import PAGE_ICON, apply_brand, render_chart, sidebar_brand
 from utils.data import load_orders, filter_by_dates, rupiah
 
 st.set_page_config(page_title="Analisis Penjualan | Kue Bu Fili", page_icon=PAGE_ICON, layout="wide")
@@ -24,13 +24,13 @@ with left:
     if not daily.empty:
         fig = px.line(daily, x="order_date", y="revenue", markers=True, title="Omzet harian")
         fig.update_traces(line_color="#B58A12")
-        st.plotly_chart(fig, use_container_width=True)
+        render_chart(fig)
 with right:
     if df["product_name"].notna().any():
         product = df.groupby("product_name", as_index=False)["quantity"].sum().sort_values("quantity", ascending=False)
         fig = px.bar(product, x="quantity", y="product_name", orientation="h", title="Kuantitas per produk")
         fig.update_traces(marker_color="#D9AE1D")
-        st.plotly_chart(fig, use_container_width=True)
+        render_chart(fig)
 
 left,right = st.columns(2)
 with left:
@@ -70,12 +70,12 @@ with left:
         if max_qty > 0:
             fig.update_xaxes(range=[0, max_qty * 1.18])
         fig.update_layout(margin=dict(l=10, r=48, t=48, b=10), yaxis_title="")
-        st.plotly_chart(fig, use_container_width=True)
+        render_chart(fig)
 with right:
     hourly = df.dropna(subset=["order_hour"]).groupby("order_hour", as_index=False)["order_code"].nunique()
     if not hourly.empty:
         hourly["order_hour"] = hourly["order_hour"].astype(int).astype(str).str.zfill(2) + ":00"
-        st.plotly_chart(px.bar(hourly, x="order_hour", y="order_code", title="Transaksi berdasarkan jam", labels={"order_hour":"Jam","order_code":"Transaksi"}), use_container_width=True)
+        render_chart(px.bar(hourly, x="order_hour", y="order_code", title="Transaksi berdasarkan jam", labels={"order_hour":"Jam","order_code":"Transaksi"}))
     else:
         st.info("Data jam transaksi belum tersedia. Sebagian data historis memang tidak memiliki order_hour.")
 

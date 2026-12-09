@@ -10,8 +10,17 @@ def apply_brand():
     <style>
     :root { color-scheme: light; }
     .stApp { background: #F8F6EF; color: #29251F; }
-    [data-testid="stHeader"] { background: rgba(248,246,239,.92); }
-    [data-testid="stSidebar"] { background: #F0EBDD; border-right: 1px solid #E7E0D1; }
+    [data-testid="stHeader"] { background: rgba(248,246,239,.92); color: #29251F; }
+    [data-testid="stSidebar"] { background: #F0EBDD; border-right: 1px solid #E7E0D1; color: #29251F; }
+    [data-testid="stSidebar"] h1,
+    [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3,
+    [data-testid="stSidebar"] p,
+    [data-testid="stSidebar"] span,
+    [data-testid="stSidebarNav"] a,
+    [data-testid="stSidebarNav"] span {
+        color: #29251F !important;
+    }
     [data-testid="stSidebarHeader"] {
         position: relative;
         height: auto;
@@ -41,6 +50,24 @@ def apply_brand():
         text-transform: capitalize;
     }
     h1,h2,h3 { color: #29251F !important; font-family: Georgia, 'Times New Roman', serif !important; }
+    [data-testid="stCaptionContainer"],
+    [data-testid="stWidgetLabel"],
+    [data-testid="stWidgetLabel"] p {
+        color: #5C5447 !important;
+    }
+    [data-baseweb="input"],
+    [data-baseweb="base-input"],
+    [data-baseweb="select"] > div {
+        background-color: #FFFEFA !important;
+        color: #29251F !important;
+        border-color: #E2DAC8 !important;
+    }
+    [data-baseweb="input"] input,
+    [data-baseweb="base-input"] input,
+    [data-baseweb="select"] span {
+        color: #29251F !important;
+        -webkit-text-fill-color: #29251F !important;
+    }
     [data-testid="stMetric"] {
         background: #FFFEFA; border: 1px solid #EAE3D4; padding: 16px 18px;
         border-radius: 14px; box-shadow: 0 2px 8px rgba(40,30,10,.035);
@@ -59,6 +86,20 @@ def apply_brand():
     section[data-testid="stMain"] > div { padding-top: 1.5rem; }
     </style>
     """, unsafe_allow_html=True)
+
+
+def render_chart(fig):
+    """Render a Plotly figure with light brand styling independent of browser dark mode."""
+    fig.update_layout(
+        template="plotly_white",
+        paper_bgcolor="#FFFEFA",
+        plot_bgcolor="#FFFEFA",
+        font_color="#29251F",
+        title_font_color="#29251F",
+    )
+    fig.update_xaxes(gridcolor="#EFE9DC", zerolinecolor="#E2DAC8", tickfont_color="#5C5447", title_font_color="#29251F")
+    fig.update_yaxes(gridcolor="#EFE9DC", zerolinecolor="#E2DAC8", tickfont_color="#5C5447", title_font_color="#29251F")
+    st.plotly_chart(fig, use_container_width=True, theme=None)
 
 
 def sidebar_brand():

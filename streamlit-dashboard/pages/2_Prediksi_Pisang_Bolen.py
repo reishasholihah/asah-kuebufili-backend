@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 from datetime import date
-from utils.ui import PAGE_ICON, apply_brand, sidebar_brand
+from utils.ui import PAGE_ICON, apply_brand, render_chart, sidebar_brand
 from utils.data import load_orders, pisang_bolen_history, read_csv
 from utils.model import predict_next_quantity
 
@@ -27,7 +27,7 @@ a.metric("Total kuantitas historis", f'{history["quantity"].sum():,.0f} pcs')
 b.metric("Rata-rata per observasi", f'{history["quantity"].mean():,.1f} pcs')
 c.metric("Observasi tersedia", f'{len(history):,}')
 
-st.plotly_chart(px.line(history, x="date", y="quantity", markers=True, title="Riwayat penjualan Pisang Bolen"), use_container_width=True)
+render_chart(px.line(history, x="date", y="quantity", markers=True, title="Riwayat penjualan Pisang Bolen"))
 
 st.subheader("Prediksi observasi berikutnya")
 if len(history) < 14:
@@ -72,5 +72,5 @@ if not evaluation.empty:
             st.success("Pada data testing yang tersedia, MAE Random Forest lebih rendah daripada baseline.")
 if not testing.empty:
     testing["date"] = pd.to_datetime(testing["date"], errors="coerce")
-    st.plotly_chart(px.line(testing, x="date", y=["actual_pcs","predicted_pcs"], markers=True, title="Aktual vs prediksi pada data testing"), use_container_width=True)
+    render_chart(px.line(testing, x="date", y=["actual_pcs","predicted_pcs"], markers=True, title="Aktual vs prediksi pada data testing"))
     st.dataframe(testing, use_container_width=True, hide_index=True)

@@ -1,5 +1,5 @@
 import streamlit as st
-from utils.ui import PAGE_ICON, apply_brand, sidebar_brand
+from utils.ui import PAGE_ICON, apply_brand, render_chart, sidebar_brand
 from utils.data import load_orders, kpi_summary, rupiah, filter_by_dates
 
 st.set_page_config(
@@ -42,7 +42,7 @@ with left:
         fig = px.area(daily, x="order_date", y="revenue", markers=True)
         fig.update_traces(line_color="#B58A12", fillcolor="rgba(246,203,39,.22)")
         fig.update_layout(title="Tren omzet", xaxis_title="", yaxis_title="Omzet (Rp)", margin=dict(l=10,r=10,t=48,b=10))
-        st.plotly_chart(fig, use_container_width=True)
+        render_chart(fig)
     else:
         st.info("Tanggal transaksi belum tersedia.")
 with right:
@@ -52,7 +52,7 @@ with right:
         fig = px.bar(top, x="quantity", y="product_name", orientation="h")
         fig.update_traces(marker_color="#D9AE1D")
         fig.update_layout(title="Produk terlaris", xaxis_title="Kuantitas (pcs)", yaxis_title="", margin=dict(l=10,r=10,t=48,b=10))
-        st.plotly_chart(fig, use_container_width=True)
+        render_chart(fig)
 
 st.markdown("### Aktivitas terbaru")
 st.dataframe(filtered.sort_values("order_date", ascending=False, na_position="last").head(12),
