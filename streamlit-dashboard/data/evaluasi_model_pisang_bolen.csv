@@ -1,0 +1,5 @@
+Model,MAE_pcs,RMSE_pcs,N_test,Jenis
+Training Median Baseline,118.86363636363636,157.08321477368727,22,Baseline
+Random Forest Regressor,124.52635469433554,160.90279040222924,22,Machine Learning
+Decision Tree Regressor,124.9090909090909,192.9588143626346,22,Machine Learning
+Linear Regression,130.98322060193965,160.39103252216162,22,Machine Learning
