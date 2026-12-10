@@ -1,6 +1,7 @@
 .env
 .env.*
 .git
+.streamlit/
 node_modules
 app/
 data/
@@ -8,6 +9,7 @@ docs/
 eval/
 models/
 scripts/
+streamlit-dashboard/
 tests/
 __pycache__/
 *.py
