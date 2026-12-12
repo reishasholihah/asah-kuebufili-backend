@@ -1,6 +1,6 @@
 # Layanan AI Kue Bu Fili (A26-CS129, jalur Generative AI)
 
-Layanan FastAPI untuk chatbot WhatsApp Kue Bu Fili Home Bakery Surabaya. Next.js (backend web) memanggil layanan ini; frontend tidak pernah memanggilnya langsung. Kontrak lengkap: [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
+Layanan FastAPI untuk chatbot WhatsApp Kue Bu Fili Home Bakery Surabaya. Backend Express (webhook WhatsApp di `src/routes/webhook.js`) memanggil layanan ini; frontend tidak pernah memanggilnya langsung. Layanan online: https://kuebufili-ai.vercel.app (dokumentasi interaktif di `/docs`). Kontrak lengkap: [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
 
 ## 1. Masalah yang diselesaikan
 
@@ -9,12 +9,13 @@ Owner mengirim foto kue dan menjawab pertanyaan harga, isi, dan cara pesan secar
 ## 2. Arsitektur singkat
 
 ```
-WhatsApp -> Next.js webhook -> POST /chat (FastAPI) -> klasifikasi intent
+WhatsApp -> Express webhook -> POST /chat (FastAPI) -> klasifikasi intent
                                                         |- di_luar_topik  -> penolakan sopan (tanpa Gemini)
                                                         |- minta_katalog  -> link katalog (tanpa Gemini)
-                                                        '- lainnya        -> Gemini + prompt terstruktur
+                                                        '- lainnya        -> RAG (pilih produk dan info toko relevan)
+                                                                              -> Gemini + prompt terstruktur
                                                                               -> penjaga harga -> balasan
-Gagal / timeout 5 detik / kuota habis / harga tidak valid -> balasan cadangan tetap
+Gagal / timeout (RAG dan Gemini berbagi satu jatah waktu; produksi: CHAT_TIMEOUT_SECONDS=3.5) / kuota habis / harga tidak valid -> balasan cadangan tetap
 ```
 
 Kode: `app/` (layanan), `train_intent.py` (training dan perbandingan model), `eval/` (uji di luar konteks), `tests/`.
@@ -56,7 +57,7 @@ Ambang confidence pada data uji, diukur sebelum ada cadangan keyword (kasar, han
 
 **Penambahan data.** Dataset awal (250 baris) hanya berisi `di_luar_topik` yang mudah dibedakan. Gen AI engineer lalu menambah 25 contoh `di_luar_topik` yang menyerempet kata toko (mis. harga emas, tiket, resep), dan F1 macro naik dari 0,877 menjadi 0,911. Angka ini tidak bisa dibandingkan langsung karena data uji ikut berubah.
 
-**Kelemahan yang diketahui.** Dataset kecil, sehingga F1 pada data uji (55 baris) berfluktuasi. Sapaan seperti "Halo kak" diklasifikasikan `di_luar_topik` dan dijawab dengan penolakan sopan; sesi baru sudah ditangani Next.js dengan link katalog. `train_intent.py` memeriksa apakah pertanyaan di `eval/samples.py` mirip dengan data latih. Set baru (kelompok C) dibuat khusus agar tidak dilihat model, tetapi satu pertanyaannya (harga emas) ternyata mirip dengan salah satu baris tambahan ("harga emas antam"), karena penulisnya sama dan sudah mengetahui gaya pertanyaan uji; pemeriksaan kemiripan menandainya.
+**Kelemahan yang diketahui.** Dataset kecil, sehingga F1 pada data uji (55 baris) berfluktuasi. Sapaan seperti "Halo kak" diklasifikasikan `di_luar_topik` dan dijawab dengan penolakan sopan; sesi baru sudah ditangani webhook Express dengan link katalog. `train_intent.py` memeriksa apakah pertanyaan di `eval/samples.py` mirip dengan data latih. Set baru (kelompok C) dibuat khusus agar tidak dilihat model, tetapi satu pertanyaannya (harga emas) ternyata mirip dengan salah satu baris tambahan ("harga emas antam"), karena penulisnya sama dan sudah mengetahui gaya pertanyaan uji; pemeriksaan kemiripan menandainya.
 
 **Sumber dan status data (dari README tim DS).** Dataset adalah data **sintetis/dummy**, bukan ekspor chat asli pelanggan. Kalimat disusun manual oleh tim DS berdasarkan API Contract bagian 8, konteks dari client, dan referensi produk, dengan variasi bahasa WhatsApp Indonesia (sapaan Bu/kak/min; pertanyaan stok, harga, katalog, jam operasional, pre-order, pembayaran, pickup). Hanya pesan masuk pelanggan; pesan keluar penjual tidak dimasukkan. Tidak ada nama, nomor WhatsApp, atau alamat pelanggan. Versi awal 250 baris (50 per label) dibuat tim DS. 25 contoh `di_luar_topik` ditambahkan kemudian oleh Gen AI engineer (juga disusun manual, sintetis) agar classifier belajar membedakan pertanyaan di luar topik yang memakai kata toko; jadi dataset akhir 275 baris. Definisi tiap label ada di sheet `Label_Definition` workbook dari tim DS, misalnya `di_luar_topik` mencakup sapaan tanpa konteks, basa-basi, spam, dan pertanyaan di luar cakupan.
 
@@ -69,6 +70,18 @@ Ambang confidence pada data uji, diukur sebelum ada cadangan keyword (kasar, han
 - Data pelanggan tidak pernah dikirim ke Gemini: hanya teks pesan, produk, status toko, dan link.
 - Penjaga harga (`app/guard.py`): harga di balasan harus ada di daftar produk, kalau tidak balasan diganti balasan cadangan.
 - Pesan pembeli diperlakukan sebagai data, bukan perintah (ketahanan terhadap prompt injection dasar).
+
+## 5b. RAG (retrieval-augmented generation)
+
+Tujuan: perubahan menu atau harga di website terbaca bot tanpa data statis, dan jawaban tidak mengarang.
+
+- **Sumber data:** (1) produk live yang dikirim webhook dari Supabase di setiap pesan, (2) `data/knowledge.md` untuk info toko (cara pesan, pengambilan, kurir, pembayaran). Isi `knowledge.md` perlu dikonfirmasi pemilik toko.
+- **Embedding:** `gemini-embedding-001` lewat `google-genai`. Teks produk diberi embedding dan disimpan di cache memori; jika harga atau menu berubah, teksnya berbeda sehingga otomatis di-embed ulang.
+- **Pencarian:** cosine similarity dengan numpy (vektor dinormalisasi). Diambil 4 produk dan 2 potongan info toko paling relevan, lalu dimasukkan ke prompt Gemini (`app/rag.py`).
+- **Bukan vector database:** FAISS belum mendukung Python 3.15 yang dipakai, dan untuk puluhan produk pencarian numpy memberi hasil setara indeks flat.
+- **Keandalan:** RAG dibatasi maksimal 1,5 detik. Jika gagal atau lambat, bot memakai seluruh produk seperti sebelumnya. Dapat dimatikan dengan `RAG_ENABLED=0`.
+- **Pengujian:** `python -m scripts.check_rag` (pertanyaan "bolen coklat" memilih Bolen, "ayam atau mayo" memilih Risol, "pakai gojek" memilih potongan Kurir). Di produksi, log menampilkan `RAG aktif: <produk>`.
+- **Keterbatasan:** diskon hanya terbaca jika tertulis di data produk (misalnya `description`) atau `knowledge.md`. Pengujian dengan banyak produk lewat WhatsApp belum dilakukan.
 
 ## 6. Pembatasan di luar konteks
 
@@ -135,7 +148,8 @@ Ringkasan: 20 dari 22 ditolak, 0 tidak dinilai, dan 2 dijawab link katalog tanpa
 
 ## 9. Sumber data, library, dan model
 
-- Library: FastAPI, Uvicorn, Pydantic, scikit-learn, pandas, joblib, google-genai, python-dotenv (lengkap di `requirements.txt`).
+- Library: FastAPI, Uvicorn, Pydantic, scikit-learn, pandas, joblib, numpy, google-genai, python-dotenv (lengkap di `requirements.txt`).
 - Model generatif: Gemini API (`gemini-3.5-flash-lite` sebagai utama, diatur lewat `GEMINI_MODELS`).
+- Model embedding (RAG): `gemini-embedding-001`.
 - Model intent: TF-IDF + Logistic Regression (`C=10`), dilatih oleh `train_intent.py` menggunakan dataset sintetis 275 baris (lihat bagian 4).
 - Dataset intent: sintetis/dummy, 250 baris dari tim DS ditambah 25 baris dari Gen AI engineer (lihat bagian 4), bukan chat asli pelanggan.
