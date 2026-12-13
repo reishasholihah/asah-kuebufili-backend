@@ -144,7 +144,6 @@ Ringkasan: 20 dari 22 ditolak, 0 tidak dinilai, dan 2 dijawab link katalog tanpa
 - Penjaga harga hanya memeriksa angka rupiah; bot sengaja tidak menghitung total pesanan.
 - Ketersediaan Gemini tidak stabil: pada uji, sebagian model memberi `503` (permintaan tinggi) atau `504` (timeout) bergantian, dan model 2.5 tidak lagi tersedia untuk akun baru. Layanan tetap menjawab lewat rotasi model dan balasan cadangan, tetapi pembeli bisa menerima balasan cadangan saat Gemini sibuk.
 - Kata "katalog" memicu jalur katalog: perintah injeksi dan "Kirim katalog mobil Toyota" dibalas link katalog kue (aman, tetapi bukan penolakan). Menambah contoh `di_luar_topik` seperti "kirim katalog mobil" atau "minta menu restoran" ke dataset akan memperbaikinya.
-- `test_api.py` adalah prototipe awal dan sudah digantikan `app/`.
 
 ## 9. Sumber data, library, dan model
 
