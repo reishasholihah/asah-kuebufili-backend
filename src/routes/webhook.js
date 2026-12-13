@@ -29,6 +29,12 @@ function getAiServiceUrl() {
   return raw.trim().replace(/\/+$/, '');
 }
 
+// Hapus spasi dan karakter arah/tak terlihat hasil copy-paste dari Meta Dashboard.
+function cleanEnvValue(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g, '').trim();
+}
+
 function safeTimingEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   const bufA = Buffer.from(a, 'utf8');
@@ -275,7 +281,12 @@ async function requestAiReply(text, storeSettings, catalogUrl) {
       return fallbackReply;
     }
 
-    return reply.trim();
+    const trimmedReply = reply.trim();
+    if (!trimmedReply.toLowerCase().includes(catalogUrl.toLowerCase())) {
+      return `${trimmedReply}\n\nKatalog & pemesanan: ${catalogUrl}`;
+    }
+
+    return trimmedReply;
   } catch (err) {
     console.error('[Webhook] FastAPI /chat gagal/timeout:', err.message);
     return fallbackReply;
@@ -284,8 +295,8 @@ async function requestAiReply(text, storeSettings, catalogUrl) {
 
 // Kirim balasan teks ke Meta WhatsApp Cloud API (skip dengan log jika kredensial belum ada).
 async function sendWhatsAppText(to, body) {
-  const token = process.env.WHATSAPP_TOKEN;
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const token = cleanEnvValue(process.env.WHATSAPP_TOKEN);
+  const phoneNumberId = cleanEnvValue(process.env.WHATSAPP_PHONE_NUMBER_ID).replace(/\D/g, '');
 
   if (!token || !phoneNumberId) {
     console.warn('[Webhook] WHATSAPP_TOKEN / WHATSAPP_PHONE_NUMBER_ID belum diset; skip kirim ke Meta');
@@ -402,7 +413,7 @@ async function processWebhookMessages(messages) {
 
 // Verifikasi webhook Meta WhatsApp
 router.get('/whatsapp', (req, res) => {
-  const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN;
+  const verifyToken = cleanEnvValue(process.env.WHATSAPP_VERIFY_TOKEN);
   const mode = req.query['hub.mode'];
   const token = req.query['hub.verify_token'];
   const challenge = req.query['hub.challenge'];
@@ -430,7 +441,7 @@ function hasVercelWaitUntil() {
 
 // Penerima pesan masuk Meta WhatsApp
 router.post('/whatsapp', async (req, res) => {
-  const appSecret = process.env.WHATSAPP_APP_SECRET;
+  const appSecret = cleanEnvValue(process.env.WHATSAPP_APP_SECRET);
   if (!appSecret) {
     console.error('[Webhook] WHATSAPP_APP_SECRET belum diset');
     return sendError(res, 500, 'INTERNAL_SERVER_ERROR', 'Konfigurasi webhook belum lengkap');
