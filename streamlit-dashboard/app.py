@@ -1,6 +1,6 @@
 import streamlit as st
-from utils.ui import PAGE_ICON, apply_brand, render_chart, sidebar_brand
-from utils.data import load_orders, kpi_summary, rupiah, filter_by_dates
+from utils.ui import PAGE_ICON, apply_brand, insight_box, render_chart, sidebar_brand
+from utils.data import load_orders, kpi_summary, rupiah, filter_by_dates, summarize_sales_insights
 
 st.set_page_config(
     page_title="Kue Bu Fili | Dashboard",
@@ -32,6 +32,18 @@ r1_c2.metric("Total transaksi", f'{kpis["transactions"]:,}')
 r2_c1, r2_c2 = st.columns(2)
 r2_c1.metric("Produk terjual", f'{kpis["quantity"]:,} pcs')
 r2_c2.metric("Rata-rata transaksi", rupiah(kpis["average_order"]))
+
+insights = summarize_sales_insights(filtered)
+summary_points = []
+if insights["top_product"]:
+    prod_name, prod_qty, prod_pct = insights["top_product"]
+    summary_points.append(("Produk terlaris", f"{prod_name} menyumbang {prod_qty:,.0f} pcs ({prod_pct:.1f}% dari total kuantitas)."))
+if insights["peak_day"]:
+    peak_date, peak_rev = insights["peak_day"]
+    summary_points.append(("Hari omzet tertinggi", f"{peak_date} dengan pendapatan {rupiah(peak_rev)}."))
+if kpis["transactions"] > 0:
+    summary_points.append(("Nilai rata-rata pesanan", f"Dari {kpis['transactions']:,} pesanan unik, rata-rata belanja per transaksi adalah {rupiah(kpis['average_order'])}."))
+insight_box("Kesimpulan Utama", summary_points)
 
 st.markdown("### Performa penjualan")
 left, right = st.columns([1.55, 1])

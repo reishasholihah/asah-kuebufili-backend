@@ -1,3 +1,4 @@
+import html
 from pathlib import Path
 import streamlit as st
 
@@ -84,8 +85,58 @@ def apply_brand():
     [data-testid="stDataFrame"] { border: 1px solid #EAE3D4; border-radius: 12px; overflow: hidden; }
     [data-testid="stAlert"] { border-radius: 12px; }
     section[data-testid="stMain"] > div { padding-top: 1.5rem; }
+    .kbf-insight {
+        background: #FFFEFA;
+        border: 1px solid #EAE3D4;
+        border-left: 4px solid #D9AE1D;
+        border-radius: 12px;
+        padding: 0.9rem 1.15rem;
+        margin: 0.5rem 0 1rem;
+        color: #29251F;
+        box-shadow: 0 2px 8px rgba(40,30,10,.03);
+    }
+    .kbf-insight-title {
+        font-family: Georgia, 'Times New Roman', serif;
+        font-weight: 700;
+        font-size: 1rem;
+        margin-bottom: 0.4rem;
+        color: #29251F;
+    }
+    .kbf-insight ul {
+        margin: 0;
+        padding-left: 1.15rem;
+        color: #4A4338;
+        font-size: 0.92rem;
+        line-height: 1.55;
+    }
+    .kbf-insight li + li { margin-top: 0.25rem; }
+    .kbf-insight strong { color: #29251F; }
     </style>
     """, unsafe_allow_html=True)
+
+
+def insight_box(title: str, points):
+    """Render a clean business-insight summary box with safe HTML escaping."""
+    items_html = []
+    for point in points:
+        if not point:
+            continue
+        if isinstance(point, tuple) and len(point) == 2:
+            label, detail = point
+            items_html.append(
+                f"<li><strong>{html.escape(str(label))}:</strong> {html.escape(str(detail))}</li>"
+            )
+        else:
+            items_html.append(f"<li>{html.escape(str(point))}</li>")
+    if not items_html:
+        return
+    st.markdown(
+        f'<div class="kbf-insight">'
+        f'<div class="kbf-insight-title">{html.escape(title)}</div>'
+        f'<ul>{"".join(items_html)}</ul>'
+        f"</div>",
+        unsafe_allow_html=True,
+    )
 
 
 def render_chart(fig):
