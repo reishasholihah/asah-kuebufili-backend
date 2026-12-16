@@ -10,6 +10,7 @@ import {
 } from '../utils/orderHelper.js';
 import { uploadSingleImage } from '../middleware/upload.js';
 import { validateOrderCodeParam } from '../middleware/validateOrderCode.js';
+import { uploadPaymentProofToStorage } from '../utils/paymentProofHelper.js';
 
 const router = express.Router();
 
@@ -326,17 +327,8 @@ router.post('/:order_code/payment-proof', validateOrderCodeParam, uploadSingleIm
       );
     }
 
-    // 3. Upload ke Supabase Storage (bucket: payment-proofs)
-    const fileExt = req.file.detectedExt || 'jpg';
-    const contentType = req.file.detectedMimeType || req.file.mimetype;
-    const filePath = `${order.order_code}-${Date.now()}.${fileExt}`;
-
-    const { error: uploadError } = await supabase.storage
-      .from('payment-proofs')
-      .upload(filePath, req.file.buffer, {
-        contentType,
-        upsert: false
-      });
+    // 3. Kompres & upload ke Supabase Storage (bucket: payment-proofs)
+    const { filePath, error: uploadError } = await uploadPaymentProofToStorage(order.order_code, req.file);
 
     if (uploadError) {
       console.error('[POST /orders/:order_code/payment-proof] uploadError:', uploadError.message);
