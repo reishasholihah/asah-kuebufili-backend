@@ -6,6 +6,10 @@ import { uploadSingleImage } from '../middleware/upload.js';
 import { validateOrderCodeParam } from '../middleware/validateOrderCode.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import { normalizeWhatsapp } from '../utils/orderHelper.js';
+import {
+  isStoredPaymentProofPath,
+  uploadPaymentProofToStorage
+} from '../utils/paymentProofHelper.js';
 
 const router = express.Router();
 
@@ -41,7 +45,7 @@ const updateOrderStatusSchema = Joi.object({
 
 // Buat signed URL sementara untuk bukti pembayaran di bucket private 'payment-proofs'.
 async function createPaymentProofSignedUrl(filePath) {
-  if (!filePath) return null;
+  if (!isStoredPaymentProofPath(filePath)) return null;
   const { data, error } = await supabase.storage
     .from('payment-proofs')
     .createSignedUrl(filePath, SIGNED_URL_EXPIRES_IN_SECONDS);
@@ -188,7 +192,7 @@ router.get('/:order_code', validateOrderCodeParam, async (req, res) => {
       notes: order.notes,
       items: order.order_items || [],
       total_amount: order.total_amount,
-      has_payment_proof: Boolean(order.payment_proof_path),
+      has_payment_proof: isStoredPaymentProofPath(order.payment_proof_path),
       payment_proof_url: paymentProofUrl,
       payment_proof_uploaded_by: order.payment_proof_uploaded_by,
       payment_proof_uploaded_at: order.payment_proof_uploaded_at,
@@ -239,16 +243,7 @@ router.post(
         );
       }
 
-      const fileExt = req.file.detectedExt || 'jpg';
-      const contentType = req.file.detectedMimeType || req.file.mimetype;
-      const filePath = `${order.order_code}-${Date.now()}.${fileExt}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from('payment-proofs')
-        .upload(filePath, req.file.buffer, {
-          contentType,
-          upsert: false
-        });
+      const { filePath, error: uploadError } = await uploadPaymentProofToStorage(order.order_code, req.file);
 
       if (uploadError) {
         console.error('[POST /admin/orders/:order_code/payment-proof] uploadError:', uploadError.message);
@@ -292,7 +287,7 @@ router.post(
         );
       }
 
-      if (order.payment_proof_path && order.payment_proof_path !== filePath) {
+      if (isStoredPaymentProofPath(order.payment_proof_path) && order.payment_proof_path !== filePath) {
         const { error: removeOldError } = await supabase.storage
           .from('payment-proofs')
           .remove([order.payment_proof_path]);

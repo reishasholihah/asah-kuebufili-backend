@@ -1,3 +1,5 @@
+import { isStoredPaymentProofPath } from './paymentProofHelper.js';
+
 export const WA_PATTERN = /^(\+628|628|08)[0-9]{7,12}$/;
 export const ORDER_CODE_REGEX = /^KBF-\d{6}-[A-Z0-9]{4}$/i;
 
@@ -31,7 +33,7 @@ export function formatOrderResponse(order, items) {
     notes: order.notes,
     items,
     total_amount: order.total_amount,
-    has_payment_proof: Boolean(order.payment_proof_path),
+    has_payment_proof: isStoredPaymentProofPath(order.payment_proof_path),
     created_at: order.created_at
   };
 }

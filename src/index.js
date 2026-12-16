@@ -10,6 +10,7 @@ import adminOrdersRoutes from './routes/adminOrders.js';
 import adminProductsRoutes from './routes/adminProducts.js';
 import analyticsRoutes from './routes/analytics.js';
 import webhookRoutes from './routes/webhook.js';
+import internalRoutes from './routes/internal.js';
 import { sendError } from './utils/response.js';
 
 const app = express();
@@ -46,6 +47,7 @@ app.use('/api/admin/store', adminStoreRoutes);
 app.use('/api/admin/orders', adminOrdersRoutes);
 app.use('/api/admin/products', adminProductsRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/internal', internalRoutes);
 app.use('/webhook', webhookRoutes);
 app.use('/api/webhook', webhookRoutes);
 
