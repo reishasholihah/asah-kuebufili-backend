@@ -33,6 +33,7 @@ Tanda **[?]** = usulan yang perlu disepakati.
 | 409 | `INVALID_STATE_TRANSITION` | Lompat status, atau batal pada pesanan `SELESAI`/`DIBATALKAN` |
 | 413 | `PAYLOAD_TOO_LARGE` | File lebih dari 5 MB |
 | 415 | `UNSUPPORTED_FILE_TYPE` | File bukan JPG/PNG/WEBP |
+| 429 | `TOO_MANY_REQUESTS` | Percobaan login atau reset kata sandi melebihi batas (rate limit) |
 | 500 | `INTERNAL_SERVER_ERROR` | Kesalahan server |
 
 ## 2. Status Pesanan
@@ -72,7 +73,60 @@ BELUM_DIBAYAR / MENUNGGU_KONFIRMASI / LUNAS / DIPROSES --(admin)--> DIBATALKAN
 
 ## 4. Auth Admin
 
-`POST /auth/login` (publik). Body `{ "username", "password" }`, balas `{ "token", "expires_in": 86400 }`. Salah/kosong: pesan umum "Username atau kata sandi salah".
+| Method | Path | Auth | Fungsi |
+|---|---|---|---|
+| POST | `/auth/login` | Publik (Rate Limit) | Login admin dari tabel `admins` (maks 10x / 15 menit per IP) |
+| POST | `/auth/change-password` | Admin | Ganti kata sandi saat sudah login |
+| POST | `/auth/recovery-codes/generate` | Admin | Buat ulang 8 recovery codes (opsional kirim ke email) |
+| GET | `/auth/recovery-codes/status` | Admin | Cek jumlah sisa recovery codes aktif |
+| POST | `/auth/reset-password` | Publik (Rate Limit) | Reset kata sandi saat lupa menggunakan 1 recovery code (maks 5x / 15 menit per IP) |
+
+- **Invalidasi sesi otomatis:** Setiap kali kata sandi diubah (`/auth/change-password`) atau direset (`/auth/reset-password`), seluruh token JWT yang diterbitkan sebelum perubahan tersebut otomatis ditolak (`401 UNAUTHORIZED`). FE perlu menghapus token lama dan mengarahkan admin ke halaman login.
+
+**`POST /auth/login`**
+- Body: `{ "username": "admin", "password": "..." }`
+- Respons `200`: `{ "token": "<jwt>", "expires_in": 86400 }`
+- Salah/kosong: `401 UNAUTHORIZED` dengan pesan umum `"Username atau kata sandi salah"`.
+
+**`POST /auth/change-password`** *(Admin)*
+- Body: `{ "current_password": "...", "new_password": "..." }` (`new_password` minimal 8 karakter, maks 72 karakter, tidak boleh sama dengan `current_password`).
+- Respons `200`: `{ "password_changed_at": "2026-12-18T07:00:00.000Z" }`
+- `current_password` salah: `401 UNAUTHORIZED` (`"Kata sandi saat ini salah"`).
+
+**`POST /auth/recovery-codes/generate`** *(Admin)*
+- Body: `{ "current_password": "...", "email": "opsional@contoh.com" }` (`email` opsional; boleh dikosongkan/tidak dikirim).
+- Menghapus seluruh sisa kode pemulihan lama milik admin, membuat 8 kode baru berformat `XXXX-XXXX` (tanpa karakter membingungkan `0/O`, `1/I/L`), menyimpan hanya hash `SHA-256` di database, dan opsional mengirimkannya ke `email`.
+- Respons `200` (**kode asli hanya ditampilkan satu kali saat generate**):
+  ```json
+  {
+    "recovery_codes": ["K7M9-P4W2", "8H3N-Q6R5", "..."],
+    "total_codes": 8,
+    "email_sent": true
+  }
+  ```
+- Jika pengiriman email gagal namun kode berhasil dibuat, respons tetap `200` dengan `"email_sent": false` agar admin tetap dapat menyimpan ke-8 kode secara manual dari layar.
+
+**`GET /auth/recovery-codes/status`** *(Admin)*
+- Mengembalikan jumlah kode pemulihan yang masih aktif tanpa pernah menampilkan isi kodenya lagi.
+- Respons `200`:
+  ```json
+  {
+    "remaining_codes": 7,
+    "total_codes": 8
+  }
+  ```
+
+**`POST /auth/reset-password`** *(Publik)*
+- Body: `{ "username": "admin", "recovery_code": "K7M9-P4W2", "new_password": "..." }` (`new_password` minimal 8 karakter, maks 72 karakter).
+- Server menormalisasi `recovery_code` (menghapus spasi/tanda hubung dan mengubah ke huruf besar, sehingga `"k7m9 p4w2"` atau `"K7M9P4W2"` tetap diterima). Kode yang cocok langsung dihapus secara atomik (hanya bisa dipakai **satu kali**).
+- Respons `200`:
+  ```json
+  {
+    "remaining_codes": 7,
+    "total_codes": 8
+  }
+  ```
+- Username tidak ditemukan atau kode salah/sudah pernah dipakai: `401 UNAUTHORIZED` dengan pesan generik `"Username atau recovery code tidak valid"`.
 
 ## 5. Produk
 
