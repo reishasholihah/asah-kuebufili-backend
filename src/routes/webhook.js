@@ -10,7 +10,8 @@ const router = express.Router();
 const DEFAULT_AI_SERVICE_URL = 'https://kuebufili-ai.vercel.app';
 const DEFAULT_CATALOG_URL = 'https://kuebufili.biz.id';
 const DEFAULT_GRAPH_VERSION = 'v21.0';
-const FASTAPI_TIMEOUT_MS = 5000; // Sesuai API_CONTRACT Bagian 8 (batas waktu FastAPI 5 detik)
+const FASTAPI_TIMEOUT_MS = 10000; // Buffer di atas batas 5 detik internal FastAPI untuk cold start Vercel & jaringan
+const FASTAPI_WARMUP_TIMEOUT_MS = 8000;
 const META_SEND_TIMEOUT_MS = 5000;
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
@@ -230,6 +231,18 @@ function buildFallbackReply(catalogUrl) {
   );
 }
 
+// Bangunkan instance FastAPI saat sesi baru agar pesan berikutnya tidak terhambat cold start.
+async function warmupAiService() {
+  try {
+    await fetch(`${getAiServiceUrl()}/health`, {
+      method: 'GET',
+      signal: AbortSignal.timeout(FASTAPI_WARMUP_TIMEOUT_MS)
+    });
+  } catch (err) {
+    console.warn('[Webhook] Warm-up FastAPI /health gagal:', err.message);
+  }
+}
+
 // Panggil layanan FastAPI POST /chat dengan batas waktu 5 detik dan balasan cadangan statis.
 async function requestAiReply(text, storeSettings, catalogUrl) {
   const fallbackReply = buildFallbackReply(catalogUrl);
@@ -375,6 +388,7 @@ export async function processIncomingMessage(message) {
   const trimmedText = type === 'text' ? text.trim() : '';
 
   let replyText;
+  let shouldWarmupAi = false;
 
   if (type === 'text' && trimmedText === '2') {
     await upsertChatSession(waNumber, true, nowIso);
@@ -383,6 +397,7 @@ export async function processIncomingMessage(message) {
       : `Baik Kak, silakan hubungi penjual kami secara langsung. Asisten otomatis dijeda sementara untuk percakapan ini.`;
   } else if (newOrExpired) {
     await upsertChatSession(waNumber, false, nowIso);
+    shouldWarmupAi = true;
     replyText =
       `Halo Kak! Selamat datang di Kue Bu Fili.\n` +
       `Silakan lihat daftar menu, harga, dan pesan langsung lewat katalog kami: ${catalogUrl}\n\n` +
@@ -397,7 +412,10 @@ export async function processIncomingMessage(message) {
     replyText = await requestAiReply(trimmedText, storeSettings, catalogUrl);
   }
 
-  const delivery = await sendWhatsAppText(waNumber, replyText);
+  const [delivery] = await Promise.all([
+    sendWhatsAppText(waNumber, replyText),
+    shouldWarmupAi ? warmupAiService() : Promise.resolve()
+  ]);
   return { action: 'replied', reply: replyText, delivery };
 }
 
