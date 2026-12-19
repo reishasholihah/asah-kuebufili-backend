@@ -18,6 +18,40 @@ Dashboard internal untuk Asah 2026, menggunakan pendekatan **API + CSV**.
 - `data/Hasil_Rekomendasi_Bisnis_Kue_Bu_Fili.xlsx`: rekomendasi.
 - `models/model_prediksi_pisang_bolen_direct_total.joblib`: model final yang dipilih.
 
+## Data Science & Business Analytics
+
+Pengolahan dan analisis data penjualan Kue Bu Fili dilakukan untuk menghasilkan insight bisnis serta rekomendasi berbasis data.
+
+### Tahapan Analisis
+
+1. **Data Gathering**  
+   Memuat dan menggabungkan data penjualan sebagai dataset analisis.
+
+2. **Data Assessing**  
+   Memeriksa struktur dan kualitas data, termasuk tipe data, missing values, duplikasi, serta nilai numerik.
+
+3. **Data Cleaning & Wrangling**  
+   Membersihkan dan menyiapkan dataset agar konsisten dan siap digunakan untuk analisis.
+
+4. **Exploratory Data Analysis (EDA)**  
+   Mengeksplorasi pola penjualan melalui ringkasan statistik, agregasi, dan visualisasi untuk memperoleh insight bisnis.
+
+5. **Feature Engineering**  
+   Mengagregasi data berdasarkan varian produk dan membentuk fitur seperti jumlah transaksi, total pcs, omzet, dan rata-rata pcs.
+
+6. **K-Means Clustering**  
+   Mengelompokkan 35 varian produk ke dalam tiga cluster berdasarkan karakteristik penjualannya menggunakan metode Unsupervised Learning.
+
+7. **Business Recommendations**  
+   Menginterpretasikan hasil clustering menjadi rekomendasi bisnis untuk membantu pemantauan produk dan strategi penjualan.
+
+### Hasil
+
+- Analisis pola dan performa penjualan produk.
+- Pengelompokan 35 varian produk menjadi 3 cluster.
+- Rekomendasi bisnis berdasarkan karakteristik penjualan setiap cluster.
+- Hasil rekomendasi disajikan dalam dashboard Streamlit.
+
 ## Jalankan lokal
 ```bash
 python -m venv .venv
