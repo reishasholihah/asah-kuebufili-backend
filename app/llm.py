@@ -41,7 +41,7 @@ class GeminiClient:
             model = self._models[0]
             # Batas per percobaan: sisihkan waktu agar model berikutnya masih sempat dicoba
             # (model yang menggantung bisa memakan seluruh anggaran waktu).
-            attempt_timeout = min(remaining, max(timeout / 2, 1.0))
+            attempt_timeout = remaining if len(self._models) == 1 else min(remaining, max(timeout / 2, 1.0))
             try:
                 response = await asyncio.wait_for(
                     self._client.aio.models.generate_content(

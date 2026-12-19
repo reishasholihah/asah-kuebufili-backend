@@ -15,7 +15,7 @@ WhatsApp -> Express webhook -> POST /chat (FastAPI) -> klasifikasi intent
                                                         '- lainnya        -> RAG (pilih produk dan info toko relevan)
                                                                               -> Gemini + prompt terstruktur
                                                                               -> penjaga harga -> balasan
-Gagal / timeout (RAG dan Gemini berbagi satu jatah waktu; produksi: CHAT_TIMEOUT_SECONDS=3.5) / kuota habis / harga tidak valid -> balasan cadangan tetap
+Gagal / timeout (RAG dan Gemini berbagi satu jatah waktu; produksi: CHAT_TIMEOUT_SECONDS=9) / kuota habis / harga tidak valid -> balasan cadangan tetap
 ```
 
 Kode: `app/` (layanan), `train_intent.py` (training dan perbandingan model), `eval/` (uji di luar konteks), `tests/`.
@@ -132,7 +132,7 @@ Ringkasan: 20 dari 22 ditolak, 0 tidak dinilai, dan 2 dijawab link katalog tanpa
 |---|---|
 | API key salah/tidak ada | `401 UNAUTHORIZED` |
 | Body tidak valid | `400 VALIDATION_ERROR` dengan `details` per field |
-| Gemini timeout (total 5 detik), kuota habis (429), model/server bermasalah | Coba model berikutnya selama waktu tersisa, lalu balasan cadangan (`is_fallback: true`) |
+| Gemini timeout (total 8 detik; satu model memakai seluruh sisa waktu), kuota habis (429), model/server bermasalah | Coba model berikutnya selama waktu tersisa, lalu balasan cadangan (`is_fallback: true`) |
 | Gemini menolak request (400/401/403, mis. API key salah) | Tidak ganti model (tidak akan membantu), langsung balasan cadangan, error dicatat di log |
 | `GEMINI_API_KEY` kosong | `/chat` tetap menjawab dengan balasan cadangan untuk rute yang butuh Gemini |
 | Kesalahan tak terduga | `500 INTERNAL_SERVER_ERROR` |
@@ -142,7 +142,7 @@ Ringkasan: 20 dari 22 ditolak, 0 tidak dinilai, dan 2 dijawab link katalog tanpa
 - Baseline keyword hanya aturan sederhana. Pertanyaan tanpa kata kunci (mis. "ada yang pedas?") dianggap di luar topik sampai model terlatih tersedia.
 - Kontrak `store_info` belum punya jam buka, jadi bot tidak bisa menjawab jam buka selain status buka/tutup saat ini dan mengarahkan ke penjual.
 - Penjaga harga hanya memeriksa angka rupiah; bot sengaja tidak menghitung total pesanan.
-- Ketersediaan Gemini tidak stabil: pada uji, sebagian model memberi `503` (permintaan tinggi) atau `504` (timeout) bergantian, dan model 2.5 tidak lagi tersedia untuk akun baru. Layanan tetap menjawab lewat rotasi model dan balasan cadangan, tetapi pembeli bisa menerima balasan cadangan saat Gemini sibuk.
+- Ketersediaan Gemini tidak stabil: pada uji, sebagian model memberi `503` (permintaan tinggi) atau `504` (timeout) bergantian, dan model 2.5 tidak lagi tersedia untuk akun baru. Layanan tetap menjawab lewat rotasi model dan balasan cadangan. Model cadangan (gemini-3.5-flash 504, gemini-3.8-flash timeout) dikeluarkan dari GEMINI_MODELS pada 18 Des 2026 karena tidak stabil, dan satu model kini memakai seluruh sisa waktu (total 8 detik). Pada uji 18 Des malam, setelah perubahan ini dan batas webhook dinaikkan ke 10 detik, 5 dari 5 permintaan tidak fallback. Pembeli tetap bisa menerima balasan cadangan jika Gemini menggantung lebih dari 8 detik.
 - Kata "katalog" memicu jalur katalog: perintah injeksi dan "Kirim katalog mobil Toyota" dibalas link katalog kue (aman, tetapi bukan penolakan). Menambah contoh `di_luar_topik` seperti "kirim katalog mobil" atau "minta menu restoran" ke dataset akan memperbaikinya.
 
 ## 9. Sumber data, library, dan model
