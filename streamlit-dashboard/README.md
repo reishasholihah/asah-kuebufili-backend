@@ -2,6 +2,16 @@
 
 Dashboard internal untuk Asah 2026, menggunakan pendekatan **API + CSV**.
 
+# Link Google COLAB
+01_Analisis_Penjualan_Kue_Bu_Fili :
+https://colab.research.google.com/drive/1fHyxgpyfSHI-1NmZ12MfIWegHJCt_8vQ?usp=sharing 
+
+02_Model_Rekomendasi_Bisnis_Kue_Bu_Fili (1):
+https://colab.research.google.com/drive/1wta7Hos0B5DG8NWWP0ZjdB7cn4go3eP6?usp=sharing 
+
+03_Model_Prediksi_Pisang_Bolen :
+https://colab.research.google.com/drive/1MAY5iwwSeZz-nj0dCJ3j8QBLtVBfnhIl?usp=sharing 
+
 ## Fitur
 1. Ringkasan omzet, transaksi, kuantitas, rata-rata transaksi.
 2. Analisis omzet, produk, varian, dan jam ramai.
