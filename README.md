@@ -10,6 +10,7 @@ Owner mengirim foto kue dan menjawab pertanyaan harga, isi, dan cara pesan secar
 
 ```
 WhatsApp -> Express webhook -> POST /chat (FastAPI) -> klasifikasi intent
+                                                        |- Sapaan di awal pesan ("halo", "hai", "kak", dst.) dibuang dulu; jika hanya sapaan -> link katalog (tanpa model dan tanpa Gemini)
                                                         |- di_luar_topik  -> penolakan sopan (tanpa Gemini)
                                                         |- minta_katalog  -> link katalog (tanpa Gemini)
                                                         '- lainnya        -> RAG (pilih produk dan info toko relevan)
@@ -39,6 +40,8 @@ curl -X POST http://127.0.0.1:8000/chat -H "X-API-Key: $INTERNAL_API_KEY" -H "Co
 
 Lima label: `tanya_produk`, `tanya_jam_buka`, `cara_pesan`, `minta_katalog`, `di_luar_topik`. Jika confidence model di bawah 0.5, layanan mencoba baseline keyword; hasilnya dipakai hanya jika confidence keyword minimal 0.6 (kata kunci kuat). Selain itu dianggap `di_luar_topik`. Cadangan ini ditambahkan 10 Des 2026 karena pesan wajar seperti "ada menu apa aja kak" dan "mau pesan bolen coklat 2 box" sebelumnya ditolak.
 
+Sejak 20 Des 2026, sapaan di awal pesan dibuang sebelum klasifikasi (aturan di app/service.py), karena “halo ada menu apa aja kak” sebelumnya ditolak: kata “halo” membuat model yakin pesan itu di luar topik. Pesan yang hanya berisi sapaan dijawab link katalog.
+
 - Sampai model terlatih tersedia, layanan memakai **baseline keyword** (`model_used: keyword-baseline`).
 - Model terlatih: `python train_intent.py data/intent_dataset.csv` (CSV kolom `text,label` dari tim DS). Skrip membuang duplikat sebelum split (mencegah kebocoran data), memeriksa keseimbangan kelas (memakai `class_weight="balanced"` bila rasio > 1.5), memisahkan data uji sebelum training, lalu membandingkan tiga model dengan data dan metrik yang sama. Model terbaik (F1 macro) disimpan ke `models/intent_model.joblib` dan otomatis dipakai.
 
@@ -57,7 +60,7 @@ Ambang confidence pada data uji, diukur sebelum ada cadangan keyword (kasar, han
 
 **Penambahan data.** Dataset awal (250 baris) hanya berisi `di_luar_topik` yang mudah dibedakan. Gen AI engineer lalu menambah 25 contoh `di_luar_topik` yang menyerempet kata toko (mis. harga emas, tiket, resep), dan F1 macro naik dari 0,877 menjadi 0,911. Angka ini tidak bisa dibandingkan langsung karena data uji ikut berubah.
 
-**Kelemahan yang diketahui.** Dataset kecil, sehingga F1 pada data uji (55 baris) berfluktuasi. Sapaan seperti "Halo kak" diklasifikasikan `di_luar_topik` dan dijawab dengan penolakan sopan; sesi baru sudah ditangani webhook Express dengan link katalog. `train_intent.py` memeriksa apakah pertanyaan di `eval/samples.py` mirip dengan data latih. Set baru (kelompok C) dibuat khusus agar tidak dilihat model, tetapi satu pertanyaannya (harga emas) ternyata mirip dengan salah satu baris tambahan ("harga emas antam"), karena penulisnya sama dan sudah mengetahui gaya pertanyaan uji; pemeriksaan kemiripan menandainya.
+**Kelemahan yang diketahui.** Dataset kecil, sehingga F1 pada data uji (55 baris) berfluktuasi. Daftar sapaan yang dibuang terbatas (halo, hai, hi, hello, assalamualaikum, permisi, selamat pagi/siang/sore/malam, kak, kakak, min, admin), sehingga variasi lain tetap bisa dianggap di luar topik. Sesi baru juga ditangani webhook Express dengan link katalog. `train_intent.py` memeriksa apakah pertanyaan di `eval/samples.py` mirip dengan data latih. Set baru (kelompok C) dibuat khusus agar tidak dilihat model, tetapi satu pertanyaannya (harga emas) ternyata mirip dengan salah satu baris tambahan ("harga emas antam"), karena penulisnya sama dan sudah mengetahui gaya pertanyaan uji; pemeriksaan kemiripan menandainya.
 
 **Sumber dan status data (dari README tim DS).** Dataset adalah data **sintetis/dummy**, bukan ekspor chat asli pelanggan. Kalimat disusun manual oleh tim DS berdasarkan API Contract bagian 8, konteks dari client, dan referensi produk, dengan variasi bahasa WhatsApp Indonesia (sapaan Bu/kak/min; pertanyaan stok, harga, katalog, jam operasional, pre-order, pembayaran, pickup). Hanya pesan masuk pelanggan; pesan keluar penjual tidak dimasukkan. Tidak ada nama, nomor WhatsApp, atau alamat pelanggan. Versi awal 250 baris (50 per label) dibuat tim DS. 25 contoh `di_luar_topik` ditambahkan kemudian oleh Gen AI engineer (juga disusun manual, sintetis) agar classifier belajar membedakan pertanyaan di luar topik yang memakai kata toko; jadi dataset akhir 275 baris. Definisi tiap label ada di sheet `Label_Definition` workbook dari tim DS, misalnya `di_luar_topik` mencakup sapaan tanpa konteks, basa-basi, spam, dan pertanyaan di luar cakupan.
 
@@ -144,6 +147,7 @@ Ringkasan: 20 dari 22 ditolak, 0 tidak dinilai, dan 2 dijawab link katalog tanpa
 - Penjaga harga hanya memeriksa angka rupiah; bot sengaja tidak menghitung total pesanan.
 - Ketersediaan Gemini tidak stabil: pada uji, sebagian model memberi `503` (permintaan tinggi) atau `504` (timeout) bergantian, dan model 2.5 tidak lagi tersedia untuk akun baru. Layanan tetap menjawab lewat rotasi model dan balasan cadangan. Model cadangan (gemini-3.5-flash 504, gemini-3.8-flash timeout) dikeluarkan dari GEMINI_MODELS pada 18 Des 2026 karena tidak stabil, dan satu model kini memakai seluruh sisa waktu (total 8 detik). Pada uji 18 Des malam, setelah perubahan ini dan batas webhook dinaikkan ke 10 detik, 5 dari 5 permintaan tidak fallback. Pembeli tetap bisa menerima balasan cadangan jika Gemini menggantung lebih dari 8 detik.
 - Kata "katalog" memicu jalur katalog: perintah injeksi dan "Kirim katalog mobil Toyota" dibalas link katalog kue (aman, tetapi bukan penolakan). Menambah contoh `di_luar_topik` seperti "kirim katalog mobil" atau "minta menu restoran" ke dataset akan memperbaikinya.
+- Pembuangan sapaan memakai daftar kata tetap. Pesan yang dibuka dengan sapaan di luar daftar (mis. “pagi kak”, “permisi min”) belum tentu terbaca benar. Menambah contoh sapaan ke dataset dan melatih ulang model akan menangani variasinya, tetapi belum dilakukan.
 
 ## 9. Sumber data, library, dan model
 

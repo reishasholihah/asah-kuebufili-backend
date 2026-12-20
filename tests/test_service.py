@@ -96,7 +96,7 @@ def test_confidence_di_bawah_ambang_dianggap_di_luar_topik():
             return IntentResult("tanya_produk", 0.3, "dummy")
 
     llm = FakeLLM(reply="x")
-    data = asyncio.run(handle_chat(make_request("halo"), LowConf(), llm, 5.0, 0.5))
+    data = asyncio.run(handle_chat(make_request("asdf qwerty"), LowConf(), llm, 5.0, 0.5))
     assert data.intent == "di_luar_topik" and llm.calls == 0
 
 
@@ -140,3 +140,20 @@ def test_intent_baseline(text, expected):
 
 def test_normalisasi_teks():
     assert normalize_text("Brp harga Cokelat-nya?? bangeeet") == "berapa harga coklat nya banget"
+
+def test_sapaan_saja_dibalas_link_katalog_tanpa_gemini():
+    llm = FakeLLM(reply="x")
+    data = run(make_request("halo kak"), llm)
+    assert data.intent == "minta_katalog" and llm.calls == 0 and not data.is_fallback
+
+def test_sapaan_di_depan_pertanyaan_dibuang_sebelum_klasifikasi():
+    class Rekam:
+        teks = None
+        def predict(self, text):
+            from app.intent import IntentResult
+            Rekam.teks = text
+            return IntentResult("minta_katalog", 0.9, "dummy")
+
+    llm = FakeLLM(reply="x")
+    asyncio.run(handle_chat(make_request("halo ada menu apa aja kak"), Rekam(), llm, 5.0, 0.5))
+    assert Rekam.teks == "ada menu apa aja kak"
