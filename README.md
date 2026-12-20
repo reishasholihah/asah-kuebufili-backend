@@ -156,3 +156,12 @@ Ringkasan: 20 dari 22 ditolak, 0 tidak dinilai, dan 2 dijawab link katalog tanpa
 - Model embedding (RAG): `gemini-embedding-001`.
 - Model intent: TF-IDF + Logistic Regression (`C=10`), dilatih oleh `train_intent.py` menggunakan dataset sintetis 275 baris (lihat bagian 4).
 - Dataset intent: sintetis/dummy, 250 baris dari tim DS ditambah 25 baris dari Gen AI engineer (lihat bagian 4), bukan chat asli pelanggan.
+
+## 10. Model AI (unduhan)
+
+File model intent (TF-IDF + Logistic Regression, C=10) tersedia di Google Drive, dan salinannya juga ada di repo (`models/intent_model.joblib`):
+
+- Folder model: https://drive.google.com/drive/folders/12Xz5ebH-UIoxlezwWsPG76p3MouHtoGL?usp=sharing
+- Akun `capstone@student.devacademy.id` sudah diberi akses untuk melihat dan mengunduh.
+- Isi folder: `intent_model.joblib` (model terlatih), `intent_dataset.csv` (dataset sintetis 275 baris).
+- Memuat ulang model: `python train_intent.py data/intent_dataset.csv` menghasilkan file yang sama, atau pakai `joblib.load("models/intent_model.joblib")` dengan versi `scikit-learn` pada `requirements.txt`.
