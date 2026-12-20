@@ -2,8 +2,8 @@
 
 Dashboard internal untuk Asah 2026, menggunakan pendekatan **API + CSV**.
 
-# Link Demo Dashboard Analitik Web Kue Bu Fili
-https://youtu.be/DhwH26v13O8?is=n7zpM4o9ef7Uqiyb
+# Link Panduan Sistem Kue Bu Fili
+https://youtu.be/emcPCjpiPpU?is=fysHsvRJLXT9daCP
 
 # Link Google COLAB
 01_Analisis_Penjualan_Kue_Bu_Fili :
