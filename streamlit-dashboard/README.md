@@ -12,6 +12,9 @@ https://colab.research.google.com/drive/1wta7Hos0B5DG8NWWP0ZjdB7cn4go3eP6?usp=sh
 03_Model_Prediksi_Pisang_Bolen :
 https://colab.research.google.com/drive/1MAY5iwwSeZz-nj0dCJ3j8QBLtVBfnhIl?usp=sharing 
 
+# Link Data Dictionary
+https://docs.google.com/spreadsheets/d/1W3OK4hnBnYxp1Yysjr_sBhtZtUGjyRD6KsFenBU7zZA/edit?usp=sharing 
+
 ## Fitur
 1. Ringkasan omzet, transaksi, kuantitas, rata-rata transaksi.
 2. Analisis omzet, produk, varian, dan jam ramai.
