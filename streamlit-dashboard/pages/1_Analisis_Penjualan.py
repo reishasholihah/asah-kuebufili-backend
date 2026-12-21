@@ -1,8 +1,8 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
-from utils.ui import PAGE_ICON, apply_brand, render_chart, sidebar_brand
-from utils.data import load_orders, filter_by_dates, rupiah
+from utils.ui import PAGE_ICON, apply_brand, insight_box, render_chart, sidebar_brand
+from utils.data import load_orders, filter_by_dates, rupiah, summarize_sales_insights
 
 st.set_page_config(page_title="Analisis Penjualan | Kue Bu Fili", page_icon=PAGE_ICON, layout="wide")
 apply_brand(); sidebar_brand()
@@ -17,6 +17,22 @@ df = filter_by_dates(df, key="sales_date_filter")
 a,b = st.columns(2)
 a.metric("Omzet periode", rupiah(df["revenue"].fillna(0).sum()))
 b.metric("Kuantitas periode", f'{df["quantity"].fillna(0).sum():,.0f} pcs')
+
+insights = summarize_sales_insights(df)
+analysis_points = []
+if insights["top_product"]:
+    prod_name, prod_qty, prod_pct = insights["top_product"]
+    analysis_points.append(("Produk paling dominan", f"{prod_name} terjual {prod_qty:,.0f} pcs ({prod_pct:.1f}% dari total penjualan)."))
+if insights["top_flavor"]:
+    flav_name, flav_qty, flav_pct = insights["top_flavor"]
+    analysis_points.append(("Varian favorit", f"{flav_name} mendominasi dengan {flav_qty:,.0f} pcs ({flav_pct:.1f}% dari pesanan bervarian)."))
+if insights["peak_day"]:
+    peak_date, peak_rev = insights["peak_day"]
+    analysis_points.append(("Puncak omzet harian", f"Tertinggi terjadi pada {peak_date} sebesar {rupiah(peak_rev)}."))
+if insights["peak_hour"]:
+    peak_hr, peak_tx = insights["peak_hour"]
+    analysis_points.append(("Jam paling ramai", f"Pukul {peak_hr:02d}:00 mencatat {peak_tx:,} transaksi — ideal sebagai patokan kesiapan stok dan tim."))
+insight_box("Kesimpulan Analisis Penjualan", analysis_points)
 
 left,right = st.columns(2)
 with left:

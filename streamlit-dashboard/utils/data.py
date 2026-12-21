@@ -86,6 +86,44 @@ def kpi_summary(df):
     average = revenue / transactions if transactions else 0
     return {"revenue": revenue, "quantity": quantity, "transactions": transactions, "average_order": average}
 
+
+def summarize_sales_insights(df):
+    """Compute top product, top variant, peak revenue day, and peak hour safely."""
+    summary = {
+        "top_product": None,
+        "top_flavor": None,
+        "peak_day": None,
+        "peak_hour": None,
+    }
+    if df is None or df.empty:
+        return summary
+
+    total_qty = float(df["quantity"].fillna(0).sum())
+    products = df.dropna(subset=["product_name"]).groupby("product_name", as_index=False)["quantity"].sum()
+    if not products.empty and total_qty > 0:
+        row = products.sort_values("quantity", ascending=False).iloc[0]
+        qty = float(row["quantity"])
+        summary["top_product"] = (str(row["product_name"]), qty, qty / total_qty * 100)
+
+    flavors = df.dropna(subset=["flavor"]).groupby("flavor", as_index=False)["quantity"].sum()
+    flavor_total = float(flavors["quantity"].sum()) if not flavors.empty else 0.0
+    if not flavors.empty and flavor_total > 0:
+        row = flavors.sort_values("quantity", ascending=False).iloc[0]
+        qty = float(row["quantity"])
+        summary["top_flavor"] = (str(row["flavor"]), qty, qty / flavor_total * 100)
+
+    daily = df.dropna(subset=["order_date"]).groupby("order_date", as_index=False)["revenue"].sum()
+    if not daily.empty:
+        row = daily.sort_values("revenue", ascending=False).iloc[0]
+        summary["peak_day"] = (row["order_date"], float(row["revenue"]))
+
+    hourly = df.dropna(subset=["order_hour"]).groupby("order_hour", as_index=False)["order_code"].nunique()
+    if not hourly.empty:
+        row = hourly.sort_values("order_code", ascending=False).iloc[0]
+        summary["peak_hour"] = (int(row["order_hour"]), int(row["order_code"]))
+
+    return summary
+
 def read_csv(name):
     path = DATA_DIR / name
     if not path.exists():

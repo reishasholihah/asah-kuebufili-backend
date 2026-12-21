@@ -9,6 +9,8 @@ import adminStoreRoutes from './routes/adminStore.js';
 import adminOrdersRoutes from './routes/adminOrders.js';
 import adminProductsRoutes from './routes/adminProducts.js';
 import analyticsRoutes from './routes/analytics.js';
+import webhookRoutes from './routes/webhook.js';
+import internalRoutes from './routes/internal.js';
 import { sendError } from './utils/response.js';
 
 const app = express();
@@ -19,7 +21,15 @@ const corsOrigins = process.env.CORS_ORIGIN
   : '*';
 
 app.use(cors({ origin: corsOrigins }));
-app.use(express.json());
+app.use(
+  express.json({
+    verify: (req, _res, buf) => {
+      if (req.originalUrl.startsWith('/webhook/whatsapp') || req.originalUrl.startsWith('/api/webhook/whatsapp')) {
+        req.rawBody = buf;
+      }
+    }
+  })
+);
 
 app.get('/', (req, res) => {
   res.json({ success: true, message: 'API Kue Bu Fili berjalan!' });
@@ -37,6 +47,9 @@ app.use('/api/admin/store', adminStoreRoutes);
 app.use('/api/admin/orders', adminOrdersRoutes);
 app.use('/api/admin/products', adminProductsRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/internal', internalRoutes);
+app.use('/webhook', webhookRoutes);
+app.use('/api/webhook', webhookRoutes);
 
 app.use((err, req, res, next) => {
   if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
