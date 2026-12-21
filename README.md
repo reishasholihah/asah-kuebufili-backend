@@ -1,3 +1,59 @@
+# Kue Bu Fili Home Bakery — Backend, AI, & Dashboard DS (A26-CS129)
+
+Repositori ini menghimpun tiga komponen layanan sisi server untuk **Kue Bu Fili Home Bakery Surabaya**:
+
+| Komponen | Lokasi | URL Live | Dokumentasi |
+|---|---|---|---|
+| **Backend API & Webhook WA** (Express.js) | `src/`, `api/`, `vercel.json` | https://asah-kuebufili-backend.vercel.app/api | Bagian A di bawah & [docs/API_CONTRACT.md](docs/API_CONTRACT.md) |
+| **Layanan AI Chatbot** (FastAPI + Gemini) | `app/`, `data/`, `models/` | https://kuebufili-ai.vercel.app | [Bagian Layanan AI](#layanan-ai-kue-bu-fili-a26-cs129-jalur-generative-ai) |
+| **Dashboard Analitik & Prediksi** (Streamlit) | `streamlit-dashboard/` | https://dashboard-bufili.streamlit.app | [streamlit-dashboard/README.md](streamlit-dashboard/README.md) |
+
+> Website Katalog & Admin Frontend (repo terpisah `asah-kuebufili-frontend`): https://kuebufili.biz.id
+
+---
+
+## Bagian A — Backend Express API (Full-Stack)
+
+- **Stack:** Node.js (ESM), Express 5, Supabase (PostgreSQL & Storage buckets `product-images`, `payment-proofs`, `qris`), `joi`, `jsonwebtoken`, `bcryptjs`, `multer`, `sharp`, `@vercel/functions`.
+- **Struktur folder utama:**
+  - `api/index.js` & `src/index.js`: entry point Vercel Serverless dan server lokal.
+  - `src/config/supabase.js`: koneksi client Supabase (`SUPABASE_SERVICE_KEY`).
+  - `src/middleware/`: autentikasi admin JWT (`auth.js`), API key internal (`apiKey.js`), validasi gambar magic-byte max 5 MB (`upload.js`), validasi kode pesanan (`validateOrderCode.js`).
+  - `src/routes/`:
+    - `store.js` & `adminStore.js`: pengaturan toko publik & admin (status buka/tutup, catatan pengambilan, rekening, `seller_whatsapp`, upload QRIS).
+    - `products.js` & `adminProducts.js`: katalog publik & CRUD produk/varian admin (termasuk soft-delete jika pernah dipesan).
+    - `orders.js` & `adminOrders.js`: buat pesanan (`KBF-YYMMDD-XXXX`), cek nota, unggah bukti bayar pembeli/admin, notifikasi lonceng `is_seen`, transisi status (`BELUM_DIBAYAR` → `MENUNGGU_KONFIRMASI` → `LUNAS` → `DIPROSES` → `SELESAI` / `DIBATALKAN`).
+    - `auth.js`: login admin JWT 24 jam (`POST /api/auth/login`).
+    - `analytics.js`: ekspor data transaksi per item (`GET /api/analytics/orders`, header `X-API-Key`, timezone WIB, pagination `.range()` per 500) untuk Streamlit DS.
+    - `webhook.js`: webhook Meta WhatsApp Cloud API (`GET`/`POST /webhook/whatsapp`) dengan verifikasi HMAC `X-Hub-Signature-256`, deduplikasi `processed_messages`, sesi 24 jam & handoff `ketik 2` (`chat_sessions`), rate limit 10 pesan/menit, dan warm-up + panggilan `POST /chat` ke FastAPI AI (`FASTAPI_TIMEOUT_MS = 10000`).
+    - `internal.js`: endpoint retensi bukti bayar (`GET`/`POST /api/internal/cleanup-proofs`) diproteksi `CRON_SECRET` / `INTERNAL_API_KEY`.
+  - `src/utils/`: helper respons JSON (`response.js`), format pesanan (`orderHelper.js`), produk (`productHelper.js`), toko (`storeHelper.js`), serta kompresi gambar `sharp` & pembersihan arsip bukti bayar > 90 hari (`paymentProofHelper.js`).
+
+### Menjalankan Backend Express secara Lokal
+
+```bash
+npm install
+cp .env.example .env   # isi SUPABASE_URL, SUPABASE_SERVICE_KEY, JWT_SECRET, ADMIN_USERNAME, ADMIN_PASSWORD_HASH, INTERNAL_API_KEY, dst.
+npm run dev            # mode watch (development)
+# atau
+npm start              # server produksi lokal di PORT (default 3000)
+```
+
+Konfigurasi deployment Vercel tersedia di `vercel.json` (mencakup `maxDuration: 30` dan Vercel Cron harian `0 19 * * *` UTC / `02:00 WIB` untuk `/api/internal/cleanup-proofs`). Daftar perubahan kesepakatan dari Project Plan terdokumentasi di [docs/perubahan_dari_project_plan.md](docs/perubahan_dari_project_plan.md).
+
+---
+
+## Bagian B — Dashboard Analitik & Model Prediksi (Data Science)
+
+Dashboard interaktif Streamlit (`streamlit-dashboard/`) terhubung langsung ke endpoint `GET /api/analytics/orders` (dengan fallback CSV historis) dan memuat:
+- Ringkasan KPI (omzet, jumlah transaksi unik, kuantitas pcs, rata-rata transaksi) & analisis produk/varian/jam ramai.
+- Prediksi kuantitas Pisang Bolen (*Random Forest Regressor*) beserta evaluasi MAE/RMSE terhadap baseline.
+- Rekomendasi bisnis berbasis klaster KMeans & ekspor laporan CSV/Excel.
+
+Panduan menjalankan lokal, detail model, dan catatan evaluasi lengkap ada di [streamlit-dashboard/README.md](streamlit-dashboard/README.md). Notebook analisis & pemodelan tersedia di `streamlit-dashboard/models/`.
+
+---
+
 # Layanan AI Kue Bu Fili (A26-CS129, jalur Generative AI)
 
 Layanan FastAPI untuk chatbot WhatsApp Kue Bu Fili Home Bakery Surabaya. Backend Express (webhook WhatsApp di `src/routes/webhook.js`) memanggil layanan ini; frontend tidak pernah memanggilnya langsung. Layanan online: https://kuebufili-ai.vercel.app (dokumentasi interaktif di `/docs`). Kontrak lengkap: [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
